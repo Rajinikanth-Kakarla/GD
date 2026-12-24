@@ -13,6 +13,287 @@
 const SHEET_ID = 'YOUR_SHEET_ID_HERE';
 const SESSION_TTL_DAYS = 7;
 
+/**
+ * Firebase-to-Sheets reporting mirror.
+ * Firebase Authentication + Firestore remain the source of truth.
+ * Never write passwords, Firebase ID tokens, OAuth access tokens, or refresh tokens here.
+ */
+const FIREBASE_API_KEY = 'AIzaSyCdsLn6n6O41tcAMmFrPVuRRH6P9wTMPOg';
+const FIREBASE_ADMIN_EMAIL = 'rajinikanthkakarla.03@gmail.com';
+
+const FIREBASE_MIRROR_SCHEMAS = {
+  projects: {
+    tab: 'Firebase_Projects',
+    fields: ['projectId', 'title', 'shortDesc', 'domain', 'techStack', 'status', 'pointBounty', 'totalSlots', 'openSlots', 'createdBy', 'updatedAt', 'githubRepoUrl', 'headUserId', 'headEmail', 'headName', 'invitedEmails'],
+  },
+  assignments: {
+    tab: 'Firebase_Assignments',
+    fields: ['assignmentId', 'projectId', 'userId', 'userEmail', 'userName', 'roleType', 'status', 'progressPct', 'peerRating', 'assignedAt', 'completedAt', 'githubRepoUrl', 'workNotes', 'workSubmittedAt'],
+  },
+  reward_ledger: {
+    tab: 'Firebase_Reward_Ledger',
+    fields: ['entryId', 'userId', 'delta', 'balanceAfter', 'reason', 'refId', 'createdAt'],
+  },
+  work_submissions: {
+    tab: 'Firebase_Work_Submissions',
+    fields: ['submissionId', 'userId', 'authorName', 'authorEmail', 'projectId', 'projectTitle', 'githubRepoUrl', 'branchOrPr', 'summary', 'status', 'projectHeadEmail', 'projectHeadName', 'headNote', 'submittedToAdminAt', 'adminNote', 'pointsAwarded', 'awardedAt', 'createdAt'],
+  },
+  posts: {
+    tab: 'Firebase_Posts',
+    fields: ['postId', 'authorId', 'authorName', 'topicTag', 'title', 'body', 'upvotes', 'upvotedBy', 'replies', 'createdAt', 'githubRepoUrl'],
+  },
+  chat_messages: {
+    tab: 'Firebase_Chat_Messages',
+    fields: ['msgId', 'projectId', 'senderId', 'senderName', 'senderRole', 'message', 'createdAt', 'messageType', 'meetingUrl', 'meetingTitle', 'scheduledFor'],
+  },
+  meetings: {
+    tab: 'Firebase_Meetings',
+    fields: ['meetingId', 'projectId', 'projectTitle', 'title', 'meetingUrl', 'scheduledFor', 'agenda', 'createdByUid', 'createdByName', 'createdByEmail', 'invitedEmails', 'status', 'createdAt'],
+  },
+  tools: {
+    tab: 'Firebase_Tools',
+    fields: ['toolId', 'name', 'category', 'description', 'authorName', 'authorId', 'version', 'status', 'launchUrl', 'submittedAt'],
+  },
+};
+
+const FIREBASE_USER_HEADERS = [
+  'document_id', 'owner_uid', 'owner_email', 'synced_at',
+  'uid', 'email', 'name', 'photoURL', 'authProvider', 'roleTitle',
+  'platformRole', 'avatarInitials', 'skills', 'rewardBalance', 'status',
+  'createdAt', 'lastSeenAt', 'record_json',
+];
+
+const FIREBASE_LOGIN_HEADERS = [
+  'event_id', 'firebase_uid', 'email', 'display_name', 'provider', 'login_at',
+];
+
+function getConfiguredSpreadsheet() {
+  const propertyId = PropertiesService.getScriptProperties().getProperty('SHEET_ID');
+  const id = propertyId || SHEET_ID;
+  if (!id || id === 'YOUR_SHEET_ID_HERE' || id.indexOf('YOUR_') === 0) {
+    throw new Error('Configure SHEET_ID in Apps Script Script Properties before syncing.');
+  }
+  return SpreadsheetApp.openById(id);
+}
+
+function verifyFirebaseIdToken(idToken) {
+  if (!idToken) throw new Error('Firebase ID token is required.');
+  const endpoint = 'https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=' + encodeURIComponent(FIREBASE_API_KEY);
+  const response = UrlFetchApp.fetch(endpoint, {
+    method: 'post',
+    contentType: 'application/json',
+    payload: JSON.stringify({ idToken: idToken }),
+    muteHttpExceptions: true,
+  });
+  const status = response.getResponseCode();
+  const body = JSON.parse(response.getContentText() || '{}');
+  if (status !== 200 || !body.users || !body.users.length) {
+    throw new Error('Firebase token validation failed. Check the Firebase API key and ID token.');
+  }
+  const user = body.users[0];
+  if (!user.localId || !user.email || user.emailVerified !== true) {
+    throw new Error('A verified Firebase account is required for Sheets synchronization.');
+  }
+  return user;
+}
+
+function getFirebaseProvider(user) {
+  const providers = (user.providerUserInfo || []).map(function (item) {
+    return String(item.providerId || '');
+  }).filter(Boolean);
+  return providers.join(',') || 'firebase';
+}
+
+function ensureFirebaseMirrorSheet(tabName, headers) {
+  const ss = getConfiguredSpreadsheet();
+  let sheet = ss.getSheetByName(tabName);
+  if (!sheet) sheet = ss.insertSheet(tabName);
+  if (sheet.getLastRow() === 0) {
+    sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
+    sheet.getRange(1, 1, 1, headers.length).setFontWeight('bold');
+    sheet.setFrozenRows(1);
+  }
+  return sheet;
+}
+
+function ensureFirebaseMirrorSheets() {
+  ensureFirebaseMirrorSheet('Firebase_Users', FIREBASE_USER_HEADERS);
+  ensureFirebaseMirrorSheet('Firebase_Login_Audit', FIREBASE_LOGIN_HEADERS);
+  Object.keys(FIREBASE_MIRROR_SCHEMAS).forEach(function (collectionName) {
+    const config = FIREBASE_MIRROR_SCHEMAS[collectionName];
+    const headers = ['document_id', 'owner_uid', 'owner_email', 'synced_at']
+      .concat(config.fields)
+      .concat(['record_json']);
+    ensureFirebaseMirrorSheet(config.tab, headers);
+  });
+}
+
+function removeSensitiveMirrorFields(value) {
+  if (Array.isArray(value)) {
+    return value.map(removeSensitiveMirrorFields);
+  }
+  if (!value || typeof value !== 'object') return value;
+  const blocked = /^(password|password_hash|salt|token|idtoken|firebaseidtoken|accesstoken|refreshtoken)$/i;
+  const clean = {};
+  Object.keys(value).forEach(function (key) {
+    if (!blocked.test(key)) clean[key] = removeSensitiveMirrorFields(value[key]);
+  });
+  return clean;
+}
+
+function mirrorCellValue(value) {
+  if (value === null || value === undefined) return '';
+  if (Array.isArray(value) || (typeof value === 'object')) return JSON.stringify(value);
+  return value;
+}
+
+function findMirrorRow(sheet, documentId) {
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) return 0;
+  const ids = sheet.getRange(2, 1, lastRow - 1, 1).getDisplayValues();
+  for (let i = 0; i < ids.length; i++) {
+    if (String(ids[i][0]) === String(documentId)) return i + 2;
+  }
+  return 0;
+}
+
+function upsertFirebaseMirrorRow(tabName, headers, documentId, ownerUid, ownerEmail, record) {
+  const safeRecord = removeSensitiveMirrorFields(record || {});
+  const recordJson = JSON.stringify(safeRecord);
+  if (recordJson.length > 45000) {
+    throw new Error('Record is too large for a Google Sheets cell: ' + documentId);
+  }
+
+  const sheet = ensureFirebaseMirrorSheet(tabName, headers);
+  const row = headers.map(function (header) {
+    if (header === 'document_id') return documentId;
+    if (header === 'owner_uid') return ownerUid || '';
+    if (header === 'owner_email') return ownerEmail || '';
+    if (header === 'synced_at') return new Date().toISOString();
+    if (header === 'record_json') return recordJson;
+    return mirrorCellValue(safeRecord[header]);
+  });
+  const existingRow = findMirrorRow(sheet, documentId);
+  if (existingRow) {
+    sheet.getRange(existingRow, 1, 1, headers.length).setValues([row]);
+  } else {
+    sheet.appendRow(row);
+  }
+}
+
+function syncFirebaseUserToSheet(firebaseUser, profile) {
+  if (!profile || (profile.uid && String(profile.uid) !== String(firebaseUser.localId))) {
+    throw new Error('User profile UID does not match the authenticated Firebase user.');
+  }
+  const provider = getFirebaseProvider(firebaseUser);
+  const record = removeSensitiveMirrorFields({
+    uid: firebaseUser.localId,
+    email: firebaseUser.email,
+    name: profile.name || firebaseUser.displayName || '',
+    photoURL: firebaseUser.photoUrl || '',
+    authProvider: provider,
+    roleTitle: profile.roleTitle || 'Contributor',
+    platformRole: String(firebaseUser.email).toLowerCase() === FIREBASE_ADMIN_EMAIL ? 'ADMIN' : (profile.platformRole || 'MEMBER'),
+    avatarInitials: profile.avatarInitials || '',
+    skills: profile.skills || [],
+    rewardBalance: Number(profile.rewardBalance || 0),
+    status: profile.status || 'ACTIVE',
+    createdAt: profile.createdAt || '',
+    lastSeenAt: new Date().toISOString(),
+  });
+  upsertFirebaseMirrorRow(
+    'Firebase_Users',
+    FIREBASE_USER_HEADERS,
+    firebaseUser.localId,
+    firebaseUser.localId,
+    firebaseUser.email,
+    record,
+  );
+}
+
+function handleFirebaseMirrorAction(action, firebaseUser, data) {
+  const uid = String(firebaseUser.localId);
+  const email = String(firebaseUser.email || '').toLowerCase();
+  const isAdmin = email === FIREBASE_ADMIN_EMAIL;
+
+  if (action === 'FIREBASE_LOGIN') {
+    const sheet = ensureFirebaseMirrorSheet('Firebase_Login_Audit', FIREBASE_LOGIN_HEADERS);
+    sheet.appendRow([
+      Utilities.getUuid(),
+      uid,
+      email,
+      firebaseUser.displayName || '',
+      getFirebaseProvider(firebaseUser),
+      new Date().toISOString(),
+    ]);
+    return { logged: true };
+  }
+
+  if (action === 'FIREBASE_SYNC_USER') {
+    syncFirebaseUserToSheet(firebaseUser, data.profile || {});
+    return { synced: true };
+  }
+
+  if (action !== 'FIRESTORE_UPSERT') {
+    throw new Error('Unknown Firebase sync action: ' + action);
+  }
+
+  if (String(data.actorUid || '') !== uid) {
+    throw new Error('The sync actor does not match the authenticated Firebase user.');
+  }
+  const collectionName = String(data.collection || '');
+  const config = FIREBASE_MIRROR_SCHEMAS[collectionName];
+  if (!config) throw new Error('Collection is not approved for Sheets mirroring: ' + collectionName);
+
+  const documentId = String(data.documentId || '').trim();
+  const record = data.record;
+  if (!documentId || !record || typeof record !== 'object' || Array.isArray(record)) {
+    throw new Error('A document ID and record object are required.');
+  }
+
+  if (!isAdmin) {
+    let authorized = false;
+    if (collectionName === 'assignments' || collectionName === 'reward_ledger') {
+      authorized = String(record.userId || '') === uid;
+    } else if (collectionName === 'work_submissions') {
+      authorized = String(record.userId || '') === uid ||
+        String(record.projectHeadEmail || '').toLowerCase() === email;
+    } else if (collectionName === 'projects') {
+      authorized = String(record.headUserId || '') === uid ||
+        String(record.headEmail || '').toLowerCase() === email;
+    } else if (collectionName === 'chat_messages') {
+      authorized = String(record.senderId || '') === uid;
+    } else if (collectionName === 'meetings') {
+      authorized = String(record.createdByUid || '') === uid;
+    } else if (collectionName === 'tools') {
+      authorized = String(record.authorId || '') === uid;
+    } else if (collectionName === 'posts') {
+      // Firestore has already accepted the post create/update before this mirror call.
+      authorized = true;
+    }
+    if (!authorized) throw new Error('This account is not allowed to mirror this record.');
+  }
+
+  const safeRecord = removeSensitiveMirrorFields(record);
+  const ownerUid = safeRecord.userId || safeRecord.authorId || safeRecord.senderId ||
+    safeRecord.createdByUid || safeRecord.headUserId || uid;
+  const ownerEmail = safeRecord.authorEmail || safeRecord.createdByEmail ||
+    safeRecord.userEmail || safeRecord.headEmail || firebaseUser.email || '';
+  const headers = ['document_id', 'owner_uid', 'owner_email', 'synced_at']
+    .concat(config.fields)
+    .concat(['record_json']);
+
+  upsertFirebaseMirrorRow(
+    config.tab,
+    headers,
+    documentId,
+    ownerUid,
+    ownerEmail,
+    safeRecord,
+  );
+  return { synced: true, collection: collectionName, documentId: documentId };
+}
+
 const SCHEMAS = {
   Users: ['user_id', 'name', 'email', 'password_hash', 'salt', 'role_title', 'avatar_initials', 'skills_csv', 'reward_balance', 'status', 'created_at'],
   Sessions: ['token', 'user_id', 'email', 'created_at', 'expires_at', 'is_revoked'],
@@ -36,7 +317,13 @@ function doPost(e) {
     const token = payload.token ? String(payload.token) : '';
     const data = payload.data || {};
 
-    const result = routeAction(action, token, data);
+    let result;
+    if (action === 'FIREBASE_LOGIN' || action === 'FIREBASE_SYNC_USER' || action === 'FIRESTORE_UPSERT') {
+      const firebaseUser = verifyFirebaseIdToken(payload.firebaseIdToken);
+      result = handleFirebaseMirrorAction(action, firebaseUser, data);
+    } else {
+      result = routeAction(action, token, data);
+    }
     return jsonResponse({ ok: true, data: result, error: null });
   } catch (err) {
     return jsonResponse({ ok: false, data: null, error: err && err.message ? err.message : String(err) });
@@ -54,7 +341,7 @@ function jsonResponse(obj) {
 }
 
 function getSpreadsheet() {
-  return SpreadsheetApp.openById(SHEET_ID);
+  return getConfiguredSpreadsheet();
 }
 
 function withLock(fn) {
@@ -613,5 +900,6 @@ function setupDatabase() {
     }
   });
 
-  Logger.log('Garuda Dynamics database initialized with empty tables.');
+  ensureFirebaseMirrorSheets();
+  Logger.log('Garuda Dynamics database initialized with legacy and Firebase mirror tabs.');
 }
