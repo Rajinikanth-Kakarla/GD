@@ -21,26 +21,71 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
         with:
-          node-version: 20
-          cache: npm
-      - run: npm ci
-      - name: Build production site
-        run: npm run build
+          bun-version: latest
+
+      - name: Install locked dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build Vite production site
+        run: bun run build
         env:
           VITE_API_URL: ${{ secrets.VITE_API_URL }}
-      - name: Verify production entry point
+
+      - name: Verify compiled Pages artifact
         run: |
-          test -s dist/index.html
-          test -d dist/assets
-          if grep -qE 'src="/src/main\\.tsx"|src="./src/main\\.tsx"' dist/index.html; then
-            echo "Production index.html still references the TypeScript source entry point."
-            exit 1
-          fi
-      - uses: actions/upload-pages-artifact@v3
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import path from 'node:path';
+
+          const dist = path.resolve('dist');
+          const indexPath = path.join(dist, 'index.html');
+
+          if (!fs.existsSync(indexPath)) {
+            throw new Error('Vite did not generate dist/index.html');
+          }
+
+          const html = fs.readFileSync(indexPath, 'utf8');
+          if (/src=["'][./]*src\/main\.tsx["']/i.test(html)) {
+            throw new Error('dist/index.html still points to the raw TSX source entry point');
+          }
+
+          const scripts = [...html.matchAll(/<script\b[^>]*\bsrc=["']([^"']+)["']/gi)]
+            .map(match => match[1]);
+
+          if (scripts.length === 0) {
+            throw new Error('No external JavaScript bundle was found in dist/index.html');
+          }
+
+          for (const src of scripts) {
+            if (!/\.m?js(?:[?#].*)?$/i.test(src)) {
+              throw new Error(`Unexpected non-JavaScript module URL: ${src}`);
+            }
+
+            if (/^(?:https?:)?\/\//i.test(src)) continue;
+
+            const relativePath = decodeURIComponent(new URL(src, 'https://pages.invalid/').pathname)
+              .replace(/^\/+/, '');
+            const assetPath = path.join(dist, relativePath);
+
+            if (!fs.existsSync(assetPath)) {
+              throw new Error(`Built JavaScript asset is missing: ${assetPath}`);
+            }
+          }
+
+          console.log(`Verified ${scripts.length} production JavaScript bundle(s).`);
+          NODE
+
+      - name: Upload production artifact
+        uses: actions/upload-pages-artifact@v3
         with:
           path: ./dist
-      - id: deployment
+
+      - name: Deploy to GitHub Pages
+        id: deployment
         uses: actions/deploy-pages@v4
