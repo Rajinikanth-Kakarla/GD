@@ -9,6 +9,9 @@ import {
   setDoc,
   updateDoc,
   where,
+  type DocumentData,
+  type DocumentReference,
+  type UpdateData,
 } from 'firebase/firestore';
 import type { User } from 'firebase/auth';
 import {
@@ -33,7 +36,13 @@ import {
   sanitizeLaunchUrl,
   toggleUpvoteList,
 } from '../utils/garudaLogic';
-import { fetchSheetsBootstrap } from '../api/sheetsClient';
+import {
+  fetchSheetsBootstrap,
+  logFirebaseLoginToSheets,
+  syncFirebaseUserToSheets,
+  syncFirestoreRecordToSheets,
+  type FirebaseMirrorCollection,
+} from '../api/sheetsClient';
 import type {
   Assignment,
   ChatMessage,
@@ -167,6 +176,86 @@ interface AppContextValue {
     launchUrl: string;
   }) => Promise<void>;
   updateProfile: (input: { name: string; roleTitle: string; skills: string[] }) => Promise<void>;
+}
+
+
+function mirrorFirestoreDocumentToSheets(
+  firebaseUser: User | null,
+  ref: DocumentReference,
+  record: Record<string, unknown>,
+): void {
+  if (!firebaseUser) return;
+  const parts = ref.path.split('/').filter(Boolean);
+
+  if (parts[0] === 'users' && parts.length === 2) {
+    void syncFirebaseUserToSheets(firebaseUser, record as unknown as UserProfile).catch((error) => {
+      console.warn('Firebase user profile Sheets mirror failed:', error);
+    });
+    return;
+  }
+
+  let collectionName: FirebaseMirrorCollection | null = null;
+  if (parts[0] === 'users' && parts.length === 4 && parts[2] === 'ledger') {
+    collectionName = 'reward_ledger';
+  } else if (parts.length === 2) {
+    const allowed: FirebaseMirrorCollection[] = [
+      'projects',
+      'assignments',
+      'work_submissions',
+      'posts',
+      'chat_messages',
+      'meetings',
+      'tools',
+    ];
+    if (allowed.includes(parts[0] as FirebaseMirrorCollection)) {
+      collectionName = parts[0] as FirebaseMirrorCollection;
+    }
+  }
+
+  if (!collectionName) return;
+  void syncFirestoreRecordToSheets(
+    firebaseUser,
+    collectionName,
+    ref.id,
+    record,
+  ).catch((error) => {
+    console.warn('Firestore record Sheets mirror failed:', ref.path, error);
+  });
+}
+
+async function setDocWithSheetsMirror(
+  firebaseUser: User | null,
+  ref: DocumentReference,
+  data: object,
+): Promise<void> {
+  await setDoc(ref, data as DocumentData);
+  mirrorFirestoreDocumentToSheets(
+    firebaseUser,
+    ref,
+    data as Record<string, unknown>,
+  );
+}
+
+async function updateDocWithSheetsMirror(
+  firebaseUser: User | null,
+  ref: DocumentReference,
+  patch: object,
+): Promise<void> {
+  await updateDoc(ref, patch as UpdateData<DocumentData>);
+  try {
+    const snapshot = await getDoc(ref);
+    if (snapshot.exists()) {
+      mirrorFirestoreDocumentToSheets(
+        firebaseUser,
+        ref,
+        snapshot.data() as Record<string, unknown>,
+      );
+    }
+  } catch (error) {
+    // A successful Firestore write must not be reported as failed only because
+    // the optional Sheets mirror could not read the updated document.
+    console.warn('Could not read updated Firestore record for Sheets mirror:', ref.path, error);
+  }
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -317,9 +406,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           status: 'ACTIVE',
           createdAt: now,
         };
-        await setDoc(userRef, profile);
+        await setDocWithSheetsMirror(fbUser, userRef, profile);
         setUser(profile);
         setLedger([]);
+      }
+
+      const profileForSheets = (await getDoc(userRef)).data() as UserProfile | undefined;
+      if (profileForSheets) {
+        void syncFirebaseUserToSheets(fbUser, profileForSheets).catch((error) => {
+          console.warn('Firebase user profile Sheets sync failed:', error);
+        });
       }
 
       const emailLower = fbUser.email?.toLowerCase() || '';
@@ -498,6 +594,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setIsSigningIn(true);
     try {
       const { user: signedInUser, accessToken } = await signInWithGoogleWorkspace();
+      void logFirebaseLoginToSheets(signedInUser).catch((error) => {
+        console.warn('Firebase login audit Sheets sync failed:', error);
+      });
       setFirebaseUser(signedInUser);
       setWorkspaceToken(accessToken);
       const loadedProjects = await loadPublicCollections();
@@ -579,10 +678,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
       if (firebaseUser) {
         try {
-          await setDoc(doc(db, 'assignments', newAssignment.assignmentId), newAssignment);
-          await setDoc(doc(db, 'users', firebaseUser.uid, 'ledger', newLedger.entryId), newLedger);
-          await updateDoc(doc(db, 'users', firebaseUser.uid), { rewardBalance: nextBalance });
-          await updateDoc(doc(db, 'projects', projectId), {
+          await setDocWithSheetsMirror(firebaseUser, doc(db, 'assignments', newAssignment.assignmentId), newAssignment);
+          await setDocWithSheetsMirror(firebaseUser, doc(db, 'users', firebaseUser.uid, 'ledger', newLedger.entryId), newLedger);
+          await updateDocWithSheetsMirror(firebaseUser, doc(db, 'users', firebaseUser.uid), { rewardBalance: nextBalance });
+          await updateDocWithSheetsMirror(firebaseUser, doc(db, 'projects', projectId), {
             openSlots: nextOpenSlots,
             updatedAt: now,
           });
@@ -613,7 +712,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
       if (firebaseUser) {
         try {
-          await updateDoc(doc(db, 'assignments', assignmentId), {
+          await updateDocWithSheetsMirror(firebaseUser, doc(db, 'assignments', assignmentId), {
             progressPct: clamped,
             status,
             ...(status === 'COMPLETED' ? { completedAt: now } : {}),
@@ -686,14 +785,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         ...(matchedProject?.headName ? { projectHeadName: matchedProject.headName } : {}),
       };
       try {
-        await setDoc(doc(db, 'work_submissions', record.submissionId), record);
+        await setDocWithSheetsMirror(firebaseUser, doc(db, 'work_submissions', record.submissionId), record);
         setWorkSubmissions((prev) => [record, ...prev]);
 
         const matchedAssignment = input.projectId
           ? assignments.find((a) => a.projectId === input.projectId && a.status !== 'COMPLETED')
           : undefined;
         if (matchedAssignment) {
-          await updateDoc(doc(db, 'assignments', matchedAssignment.assignmentId), {
+          await updateDocWithSheetsMirror(firebaseUser, doc(db, 'assignments', matchedAssignment.assignmentId), {
             githubRepoUrl: safeRepoUrl,
             workNotes: cleanSummary.slice(0, 1000),
             workSubmittedAt: now,
@@ -753,7 +852,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         ...(decision === 'SUBMITTED_TO_ADMIN' ? { submittedToAdminAt: now } : {}),
       };
       try {
-        await updateDoc(doc(db, 'work_submissions', submissionId), patch);
+        await updateDocWithSheetsMirror(firebaseUser, doc(db, 'work_submissions', submissionId), patch);
         setWorkSubmissions((prev) =>
           prev.map((w) => (w.submissionId === submissionId ? { ...w, ...patch } : w)),
         );
@@ -803,15 +902,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           createdAt: now,
         };
 
-        await updateDoc(doc(db, 'work_submissions', submissionId), {
+        await updateDocWithSheetsMirror(firebaseUser, doc(db, 'work_submissions', submissionId), {
           status: 'APPROVED_AWARDED',
           adminNote: note.trim().slice(0, 1000),
           pointsAwarded: cleanPoints,
           awardedAt: now,
         });
-        await setDoc(doc(db, 'users', target.userId, 'ledger', ledgerEntry.entryId), ledgerEntry);
+        await setDocWithSheetsMirror(firebaseUser, doc(db, 'users', target.userId, 'ledger', ledgerEntry.entryId), ledgerEntry);
         if (contributorSnap.exists()) {
-          await updateDoc(contributorRef, { rewardBalance: nextBalance });
+          await updateDocWithSheetsMirror(firebaseUser, contributorRef, { rewardBalance: nextBalance });
         }
 
         setWorkSubmissions((prev) =>
@@ -852,7 +951,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         adminNote: note.trim().slice(0, 1000),
       };
       try {
-        await updateDoc(doc(db, 'work_submissions', submissionId), patch);
+        await updateDocWithSheetsMirror(firebaseUser, doc(db, 'work_submissions', submissionId), patch);
         setWorkSubmissions((prev) =>
           prev.map((w) => (w.submissionId === submissionId ? { ...w, ...patch } : w)),
         );
@@ -916,7 +1015,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         ...(input.headName?.trim() ? { headName: input.headName.trim() } : {}),
       };
       try {
-        await setDoc(doc(db, 'projects', newProject.projectId), newProject);
+        await setDocWithSheetsMirror(firebaseUser, doc(db, 'projects', newProject.projectId), newProject);
         setProjects((prev) => [newProject, ...prev]);
         pushToast(`Project "${newProject.title}" published.`, 'success');
       } catch (error) {
@@ -960,7 +1059,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         ...(updates.headName !== undefined ? { headName: updates.headName.trim() } : {}),
       };
       try {
-        await updateDoc(doc(db, 'projects', projectId), patch);
+        await updateDocWithSheetsMirror(firebaseUser, doc(db, 'projects', projectId), patch);
         setProjects((prev) =>
           prev.map((p) => (p.projectId === projectId ? { ...p, ...patch } : p)),
         );
@@ -992,7 +1091,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       ).slice(0, 100);
       const now = new Date().toISOString();
       try {
-        await updateDoc(doc(db, 'projects', projectId), {
+        await updateDocWithSheetsMirror(firebaseUser, doc(db, 'projects', projectId), {
           invitedEmails: merged,
           updatedAt: now,
         });
@@ -1058,7 +1157,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         createdAt: now,
       };
       try {
-        await setDoc(doc(db, 'meetings', meeting.meetingId), meeting);
+        await setDocWithSheetsMirror(firebaseUser, doc(db, 'meetings', meeting.meetingId), meeting);
         setMeetings((prev) => [meeting, ...prev]);
 
         if (invitedEmails.length > 0) {
@@ -1066,7 +1165,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             new Set([...(project.invitedEmails || []).map((e) => e.toLowerCase()), ...invitedEmails]),
           ).slice(0, 100);
           try {
-            await updateDoc(doc(db, 'projects', project.projectId), {
+            await updateDocWithSheetsMirror(firebaseUser, doc(db, 'projects', project.projectId), {
               invitedEmails: mergedInvites,
               updatedAt: now,
             });
@@ -1096,7 +1195,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             meetingTitle: meeting.title,
             scheduledFor: meeting.scheduledFor,
           };
-          await setDoc(doc(db, 'chat_messages', msg.msgId), msg);
+          await setDocWithSheetsMirror(firebaseUser, doc(db, 'chat_messages', msg.msgId), msg);
           setChatMessages((prev) => [...prev, msg]);
         }
 
@@ -1142,7 +1241,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         ...(safeRepo ? { githubRepoUrl: safeRepo } : {}),
       };
       try {
-        await setDoc(doc(db, 'posts', newPost.postId), newPost);
+        await setDocWithSheetsMirror(firebaseUser, doc(db, 'posts', newPost.postId), newPost);
         setPosts((prev) => [newPost, ...prev]);
         pushToast('Discussion thread posted.', 'success');
       } catch (error) {
@@ -1169,7 +1268,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         ),
       );
       try {
-        await updateDoc(doc(db, 'posts', postId), {
+        await updateDocWithSheetsMirror(firebaseUser, doc(db, 'posts', postId), {
           upvotedBy: updated.upvotedBy,
           upvotes: updated.upvotes,
         });
@@ -1198,7 +1297,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (!target) return;
       const nextReplies = [...target.replies, reply];
       try {
-        await updateDoc(doc(db, 'posts', postId), { replies: nextReplies });
+        await updateDocWithSheetsMirror(firebaseUser, doc(db, 'posts', postId), { replies: nextReplies });
         setPosts((prev) =>
           prev.map((p) => (p.postId === postId ? { ...p, replies: nextReplies } : p)),
         );
@@ -1240,8 +1339,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       };
 
       try {
-        await setDoc(doc(db, 'users', firebaseUser.uid, 'ledger', entry.entryId), entry);
-        await updateDoc(doc(db, 'users', firebaseUser.uid), { rewardBalance: nextBalance });
+        await setDocWithSheetsMirror(firebaseUser, doc(db, 'users', firebaseUser.uid, 'ledger', entry.entryId), entry);
+        await updateDocWithSheetsMirror(firebaseUser, doc(db, 'users', firebaseUser.uid), { rewardBalance: nextBalance });
       } catch (error) {
         handleFirestoreError(error, OperationType.WRITE, `users/${firebaseUser.uid}/ledger`);
         return false;
@@ -1295,7 +1394,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         messageType: 'TEXT',
       };
       try {
-        await setDoc(doc(db, 'chat_messages', msg.msgId), msg);
+        await setDocWithSheetsMirror(firebaseUser, doc(db, 'chat_messages', msg.msgId), msg);
         setChatMessages((prev) => [...prev, msg]);
       } catch (error) {
         handleFirestoreError(error, OperationType.CREATE, `chat_messages/${msg.msgId}`);
@@ -1323,7 +1422,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         submittedAt: new Date().toISOString(),
       };
       try {
-        await setDoc(doc(db, 'tools', tool.toolId), tool);
+        await setDocWithSheetsMirror(firebaseUser, doc(db, 'tools', tool.toolId), tool);
         setTools((prev) => [tool, ...prev]);
         pushToast(`Submitted "${tool.name}" for review.`, 'success');
       } catch (error) {
@@ -1345,7 +1444,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const skills = input.skills.map((s) => s.trim()).filter(Boolean).slice(0, 12);
 
       try {
-        await updateDoc(doc(db, 'users', firebaseUser.uid), {
+        await updateDocWithSheetsMirror(firebaseUser, doc(db, 'users', firebaseUser.uid), {
           name,
           roleTitle,
           avatarInitials: initials,
