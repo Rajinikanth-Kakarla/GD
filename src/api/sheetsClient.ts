@@ -1,3 +1,5 @@
+import type { User } from 'firebase/auth';
+import type { UserProfile } from '../types/domain';
 import type {
   CommunityPost,
   PostReply,
@@ -234,4 +236,82 @@ export async function fetchSheetsBootstrap(): Promise<SheetsBootstrapData | null
       .map(mapSheetTool)
       .filter((t): t is ToolItem => t !== null),
   };
+}
+
+
+/**
+ * Firebase-authenticated mirror writes to Google Sheets.
+ * Firebase remains the source of truth; Sheets is a reporting copy.
+ * The Firebase ID token is sent over HTTPS for server-side verification
+ * and is never persisted in the spreadsheet.
+ */
+async function callFirebaseSheetsAction<T = unknown>(
+  action: string,
+  data: Record<string, unknown>,
+  firebaseUser: User,
+): Promise<T | null> {
+  const apiUrl = getSheetsApiUrl();
+  if (!apiUrl || !apiUrl.startsWith('https://')) return null;
+
+  const firebaseIdToken = await firebaseUser.getIdToken();
+  const response = await fetch(apiUrl, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'text/plain;charset=utf-8',
+    },
+    body: JSON.stringify({
+      action,
+      firebaseIdToken,
+      data,
+    }),
+  });
+
+  if (!response.ok) {
+    throw new Error(`Google Sheets sync HTTP error: ${response.status}`);
+  }
+
+  const result = (await response.json()) as SheetsApiResponse<T>;
+  if (!result.ok) {
+    throw new Error(result.error || 'Google Sheets sync failed.');
+  }
+  return result.data;
+}
+
+export async function syncFirebaseUserToSheets(
+  firebaseUser: User,
+  profile: UserProfile,
+): Promise<void> {
+  await callFirebaseSheetsAction('FIREBASE_SYNC_USER', { profile }, firebaseUser);
+}
+
+export async function logFirebaseLoginToSheets(firebaseUser: User): Promise<void> {
+  await callFirebaseSheetsAction('FIREBASE_LOGIN', {}, firebaseUser);
+}
+
+export type FirebaseMirrorCollection =
+  | 'projects'
+  | 'assignments'
+  | 'reward_ledger'
+  | 'work_submissions'
+  | 'posts'
+  | 'chat_messages'
+  | 'meetings'
+  | 'tools';
+
+export async function syncFirestoreRecordToSheets(
+  firebaseUser: User,
+  collection: FirebaseMirrorCollection,
+  documentId: string,
+  record: Record<string, unknown>,
+): Promise<void> {
+  await callFirebaseSheetsAction(
+    'FIRESTORE_UPSERT',
+    {
+      collection,
+      documentId,
+      actorUid: firebaseUser.uid,
+      record,
+    },
+    firebaseUser,
+  );
 }
