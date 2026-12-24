@@ -2,12 +2,18 @@
  * Garuda Dynamics — Google Apps Script Web App Backend (Code.gs)
  *
  * Deployment:
- * 1. Create a blank Google Sheet named `Garuda_Dynamics_DB`.
- * 2. Open Extensions -> Apps Script, paste this entire file.
- * 3. Set SHEET_ID below to your Google Sheet ID (from the spreadsheet URL).
- * 4. Run setupDatabase() once to create all 12 tabs and Row-1 headers.
+ * 1. Create a Google Spreadsheet owned by the Garuda Dynamics administrator.
+ * 2. Open Extensions -> Apps Script and replace Code.gs with this file.
+ * 3. In Project Settings -> Script Properties, add SHEET_ID = the spreadsheet ID.
+ * 4. Run setupDatabase() once and authorize the script. It creates the legacy tabs
+ *    plus Firebase_Users, Firebase_Login_Audit and per-collection Firebase_* tabs.
  * 5. Deploy -> New deployment -> Web app -> Execute as: Me -> Who has access: Anyone.
- * 6. Copy the generated /exec URL into your GitHub Secret / .env as VITE_API_URL.
+ * 6. Add the deployment /exec URL as GitHub Actions repository secret VITE_API_URL.
+ * 7. Re-run the Vite GitHub Pages workflow so VITE_API_URL is included in the build.
+ *
+ * Firebase Authentication + Firestore stay authoritative. This script mirrors
+ * verified account/profile and app records into Sheets; it never stores passwords
+ * or Firebase / Google OAuth tokens. Keep the spreadsheet private to administrators.
  */
 
 const SHEET_ID = 'YOUR_SHEET_ID_HERE';
@@ -883,7 +889,7 @@ function routeAction(action, token, data) {
 }
 
 /**
- * Run once manually from the Apps Script editor to initialize all 12 tabs with exact Row-1 headers.
+ * Run once manually from the Apps Script editor to initialize the legacy and Firebase mirror tabs.
  */
 function setupDatabase() {
   const ss = getSpreadsheet();
