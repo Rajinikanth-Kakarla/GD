@@ -1,0 +1,236 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated Garuda Dynamics contributor profile and cached reward balance.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "roleTitle": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "platformRole": { "type": "string", "enum": ["ADMIN", "PROJECT_HEAD", "MEMBER", "GUEST"] },
+        "avatarInitials": { "type": "string", "minLength": 1, "maxLength": 4 },
+        "skills": { "type": "array" },
+        "rewardBalance": { "type": "integer" },
+        "status": { "type": "string", "enum": ["ACTIVE", "BANNED"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "email", "roleTitle", "avatarInitials", "rewardBalance", "status", "createdAt"]
+    },
+    "RewardLedgerEntry": {
+      "title": "RewardLedgerEntry",
+      "description": "Append-only immutable reward point transaction ledger entry.",
+      "type": "object",
+      "properties": {
+        "entryId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "delta": { "type": "integer" },
+        "balanceAfter": { "type": "integer" },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "refId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["entryId", "userId", "delta", "balanceAfter", "reason", "createdAt"]
+    },
+    "Project": {
+      "title": "Project",
+      "description": "Engineering collaboration project with dynamic custom role slots, Project Head assignment, and reward bounty.",
+      "type": "object",
+      "properties": {
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 3, "maxLength": 140 },
+        "shortDesc": { "type": "string", "minLength": 5, "maxLength": 600 },
+        "domain": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "techStack": { "type": "array" },
+        "status": { "type": "string", "enum": ["OPEN", "ACTIVE", "COMPLETED"] },
+        "pointBounty": { "type": "integer" },
+        "totalSlots": { "type": "integer" },
+        "openSlots": { "type": "object" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "githubRepoUrl": { "type": "string", "maxLength": 500 },
+        "headUserId": { "type": "string", "maxLength": 128 },
+        "headEmail": { "type": "string", "maxLength": 254 },
+        "headName": { "type": "string", "maxLength": 120 },
+        "invitedEmails": { "type": "array" }
+      },
+      "required": ["projectId", "title", "shortDesc", "domain", "status", "pointBounty", "totalSlots", "createdBy", "updatedAt"]
+    },
+    "Assignment": {
+      "title": "Assignment",
+      "description": "Contributor assignment to a project squad following assessment pass.",
+      "type": "object",
+      "properties": {
+        "assignmentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userEmail": { "type": "string", "maxLength": 254 },
+        "userName": { "type": "string", "maxLength": 120 },
+        "roleType": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "status": { "type": "string", "enum": ["WORKING", "COMPLETED"] },
+        "progressPct": { "type": "integer" },
+        "peerRating": { "type": "number" },
+        "assignedAt": { "type": "string", "format": "date-time" },
+        "completedAt": { "type": "string", "format": "date-time" },
+        "githubRepoUrl": { "type": "string", "maxLength": 500 },
+        "workNotes": { "type": "string", "maxLength": 1000 },
+        "workSubmittedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["assignmentId", "projectId", "userId", "roleType", "status", "progressPct", "assignedAt"]
+    },
+    "CommunityPost": {
+      "title": "CommunityPost",
+      "description": "Community engineering discussion thread with dynamic user-defined topic tags.",
+      "type": "object",
+      "properties": {
+        "postId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "topicTag": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "title": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "body": { "type": "string", "minLength": 5, "maxLength": 4000 },
+        "upvotes": { "type": "integer" },
+        "upvotedBy": { "type": "array" },
+        "replies": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "githubRepoUrl": { "type": "string", "maxLength": 500 }
+      },
+      "required": ["postId", "authorId", "authorName", "topicTag", "title", "body", "upvotes", "createdAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Project squad chat message or structured meeting invite card.",
+      "type": "object",
+      "properties": {
+        "msgId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "senderRole": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 1500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "messageType": { "type": "string", "enum": ["TEXT", "MEETING_INVITE"] },
+        "meetingUrl": { "type": "string", "maxLength": 500 },
+        "meetingTitle": { "type": "string", "maxLength": 160 },
+        "scheduledFor": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["msgId", "projectId", "senderId", "senderName", "senderRole", "message", "createdAt"]
+    },
+    "MeetingInvite": {
+      "title": "MeetingInvite",
+      "description": "Meeting link and invite list created by a Project Head or Admin for a project squad.",
+      "type": "object",
+      "properties": {
+        "meetingId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectTitle": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "meetingUrl": { "type": "string", "minLength": 8, "maxLength": 500 },
+        "scheduledFor": { "type": "string", "maxLength": 40 },
+        "agenda": { "type": "string", "maxLength": 1000 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdByName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "createdByEmail": { "type": "string", "maxLength": 254 },
+        "invitedEmails": { "type": "array" },
+        "status": { "type": "string", "enum": ["SCHEDULED", "ENDED"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["meetingId", "projectId", "projectTitle", "title", "meetingUrl", "scheduledFor", "createdByUid", "createdByName", "status", "createdAt"]
+    },
+    "Tool": {
+      "title": "Tool",
+      "description": "Official or community-built engineering tool submission.",
+      "type": "object",
+      "properties": {
+        "toolId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "category": { "type": "string", "enum": ["OFFICIAL", "COMMUNITY"] },
+        "description": { "type": "string", "minLength": 5, "maxLength": 600 },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "version": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "status": { "type": "string", "enum": ["PRODUCTION_READY", "IN_REVIEW"] },
+        "launchUrl": { "type": "string", "maxLength": 500 },
+        "submittedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["toolId", "name", "category", "description", "authorName", "authorId", "version", "status", "submittedAt"]
+    },
+    "WorkSubmission": {
+      "title": "WorkSubmission",
+      "description": "Hierarchical contributor GitHub submission routed from Member -> Project Head -> Admin for point awards.",
+      "type": "object",
+      "properties": {
+        "submissionId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "authorEmail": { "type": "string", "maxLength": 254 },
+        "projectId": { "type": "string", "maxLength": 64 },
+        "projectTitle": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "githubRepoUrl": { "type": "string", "minLength": 19, "maxLength": 500 },
+        "branchOrPr": { "type": "string", "maxLength": 120 },
+        "summary": { "type": "string", "minLength": 5, "maxLength": 2000 },
+        "status": {
+          "type": "string",
+          "enum": [
+            "SUBMITTED_TO_HEAD",
+            "CHANGES_REQUESTED_BY_HEAD",
+            "SUBMITTED_TO_ADMIN",
+            "CHANGES_REQUESTED_BY_ADMIN",
+            "APPROVED_AWARDED",
+            "SUBMITTED",
+            "REVIEWED",
+            "CHANGES_REQUESTED"
+          ]
+        },
+        "projectHeadEmail": { "type": "string", "maxLength": 254 },
+        "projectHeadName": { "type": "string", "maxLength": 120 },
+        "headNote": { "type": "string", "maxLength": 1000 },
+        "submittedToAdminAt": { "type": "string", "format": "date-time" },
+        "adminNote": { "type": "string", "maxLength": 1000 },
+        "pointsAwarded": { "type": "integer" },
+        "awardedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["submissionId", "userId", "authorName", "authorEmail", "projectId", "projectTitle", "githubRepoUrl", "branchOrPr", "summary", "status", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile and reward balance (owner/admin only)."
+    },
+    "/users/{userId}/ledger/{entryId}": {
+      "schema": { "$ref": "#/entities/RewardLedgerEntry" },
+      "description": "Immutable append-only reward ledger per user (owner or admin writes)."
+    },
+    "/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/Project" },
+      "description": "Engineering collaboration projects with custom roles, head assignment, and invites."
+    },
+    "/assignments/{assignmentId}": {
+      "schema": { "$ref": "#/entities/Assignment" },
+      "description": "User-to-project squad assignments."
+    },
+    "/posts/{postId}": {
+      "schema": { "$ref": "#/entities/CommunityPost" },
+      "description": "Community discussion threads with dynamic topics."
+    },
+    "/chat_messages/{msgId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Project squad chat messages and meeting invite cards."
+    },
+    "/meetings/{meetingId}": {
+      "schema": { "$ref": "#/entities/MeetingInvite" },
+      "description": "Squad meeting links and attendee invite lists created by Project Heads and Admins."
+    },
+    "/tools/{toolId}": {
+      "schema": { "$ref": "#/entities/Tool" },
+      "description": "Official and community-submitted engineering tools."
+    },
+    "/work_submissions/{submissionId}": {
+      "schema": { "$ref": "#/entities/WorkSubmission" },
+      "description": "Hierarchical GitHub work submissions reviewed by Project Heads and awarded by Admins."
+    }
+  }
+}

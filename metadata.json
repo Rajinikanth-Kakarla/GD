@@ -1,0 +1,6 @@
+{
+  "name": "Garuda Dynamics",
+  "description": "Remote engineering collaboration platform with role-based assessments, squad assignments, community forum, reward ledger, live chat, video rooms, Google Workspace sync, and AI engineering desk.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
