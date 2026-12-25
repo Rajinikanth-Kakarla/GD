@@ -392,6 +392,24 @@ service cloud.firestore {
           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'headNote', 'submittedToAdminAt', 'projectHeadName', 'projectHeadEmail']))
       );
       allow delete: if isAdmin();
+    // Assessments: Admin authors and publishes; verified users can read published assessments.
+    // Correct answers are client-readable in this GitHub Pages-only phase.
+    match /assessments/{assessmentId} {
+      allow get: if isAdmin() || (isVerifiedUser() && resource.data.status == 'PUBLISHED');
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.status == 'PUBLISHED');
+      allow create, update: if isAdmin() &&
+        incoming().assessmentId == assessmentId &&
+        incoming().projectId is string &&
+        incoming().roleType is string &&
+        incoming().status in ['DRAFT', 'PUBLISHED', 'INACTIVE'] &&
+        incoming().passingPercentage is int &&
+        incoming().passingPercentage >= 1 &&
+        incoming().passingPercentage <= 100 &&
+        incoming().questions is list &&
+        incoming().questions.size() >= 1 &&
+        incoming().questions.size() <= 100;
+      allow delete: if isAdmin();
+    }
     }
   }
 }
