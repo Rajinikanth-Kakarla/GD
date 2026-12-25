@@ -18,6 +18,7 @@ interface AssessmentDocument {
   roleType: string;
   status: 'DRAFT' | 'PUBLISHED' | 'INACTIVE';
   passingPercentage: number;
+  durationMinutes: number;
   questions: QuestionDraft[];
   updatedAt: string;
 }
@@ -39,6 +40,8 @@ export function AdminAssessmentManager({ projects }: { projects: Project[] }) {
   const [roleType, setRoleType] = useState(roles[0] || '');
   const [questions, setQuestions] = useState<QuestionDraft[]>([blankQuestion()]);
   const [passingPercentage, setPassingPercentage] = useState(70);
+  const [durationMinutes, setDurationMinutes] = useState(30);
+  const [preview, setPreview] = useState(false);
   const [status, setStatus] = useState<AssessmentDocument['status']>('DRAFT');
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -66,10 +69,12 @@ export function AdminAssessmentManager({ projects }: { projects: Project[] }) {
           const data = snapshot.data() as AssessmentDocument;
           setQuestions(data.questions?.length ? data.questions : [blankQuestion()]);
           setPassingPercentage(data.passingPercentage ?? 70);
+          setDurationMinutes(data.durationMinutes ?? 30);
           setStatus(data.status ?? 'DRAFT');
         } else {
           setQuestions([blankQuestion()]);
           setPassingPercentage(70);
+          setDurationMinutes(30);
           setStatus('DRAFT');
         }
       } catch {
@@ -99,6 +104,7 @@ export function AdminAssessmentManager({ projects }: { projects: Project[] }) {
     const data: AssessmentDocument = {
       assessmentId: id, projectId, roleType, status: nextStatus,
       passingPercentage: Math.min(100, Math.max(1, Number(passingPercentage) || 70)),
+      durationMinutes: Math.min(240, Math.max(1, Number(durationMinutes) || 30)),
       questions, updatedAt: new Date().toISOString(),
     };
     try {
@@ -118,6 +124,7 @@ export function AdminAssessmentManager({ projects }: { projects: Project[] }) {
       await deleteDoc(doc(collection(db, 'assessments'), assessmentIdFor(projectId, roleType)));
       setQuestions([blankQuestion()]);
       setPassingPercentage(70);
+      setDurationMinutes(30);
       setStatus('DRAFT');
       setMessage('Assessment deleted.');
     } catch {
@@ -176,7 +183,9 @@ export function AdminAssessmentManager({ projects }: { projects: Project[] }) {
             </article>
           ))}
           <button type="button" onClick={() => setQuestions((current) => [...current, blankQuestion()])} className="inline-flex items-center gap-2 px-3 py-2 rounded-full border border-gd-border-strong text-xs text-white"><Plus className="w-3.5 h-3.5" />Add question</button>
+          {preview && <div className="rounded-xl border border-gd-border p-4 space-y-3"><h3 className="text-sm font-semibold text-white">Applicant preview</h3><p className="text-xs text-gd-text-muted">{durationMinutes} minutes · Pass mark {passingPercentage}%</p>{questions.map((q, i) => <div key={q.questionId} className="space-y-2"><p className="text-sm text-white">{i + 1}. {q.questionText || 'Question text not entered'}</p>{q.options.map((option, j) => <p key={j} className="text-xs text-gd-text-muted">{String.fromCharCode(65 + j)}. {option || 'Empty option'}{q.correctIndex === j ? ' · Correct answer (Admin preview)' : ''}</p>)}</div>)}</div>}
           <div className="flex flex-wrap gap-2 border-t border-gd-border pt-4">
+            <button type="button" onClick={() => setPreview((value) => !value)} className="px-4 py-2 rounded-full border border-gd-border-strong text-xs text-white">{preview ? 'Hide preview' : 'Preview'}</button>
             <button type="button" disabled={saving} onClick={() => void save('DRAFT')} className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-gd-border-strong text-xs text-white disabled:opacity-50"><Save className="w-3.5 h-3.5" />Save draft</button>
             <button type="button" disabled={saving} onClick={() => void save('PUBLISHED')} className="px-4 py-2 rounded-full bg-white text-[#080809] text-xs font-semibold disabled:opacity-50">Publish</button>
             <button type="button" disabled={saving || status !== 'PUBLISHED'} onClick={() => void save('INACTIVE')} className="px-4 py-2 rounded-full border border-gd-border-strong text-xs text-white disabled:opacity-50">Deactivate</button>
