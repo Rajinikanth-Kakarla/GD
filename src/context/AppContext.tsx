@@ -997,7 +997,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
       const now = new Date().toISOString();
       const totalSlots = Object.values(input.openSlots).reduce((s, n) => s + Math.max(0, n), 0);
-      const cleanHeadEmail = input.headEmail?.trim().toLowerCase() || '';
       const newProject: Project = {
         projectId: makeId('PRJ'),
         title: input.title.trim(),
@@ -1010,9 +1009,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         openSlots: input.openSlots,
         createdBy: firebaseUser.uid,
         updatedAt: now,
+        headUserId: firebaseUser.uid,
+        headEmail: (firebaseUser.email || '').toLowerCase(),
+        headName: firebaseUser.displayName?.trim() || user.name,
         ...(safeRepo ? { githubRepoUrl: safeRepo } : {}),
-        ...(cleanHeadEmail ? { headEmail: cleanHeadEmail } : {}),
-        ...(input.headName?.trim() ? { headName: input.headName.trim() } : {}),
       };
       try {
         await setDocWithSheetsMirror(firebaseUser, doc(db, 'projects', newProject.projectId), newProject);
@@ -1025,7 +1025,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         );
       }
     },
-    [firebaseUser, pushToast],
+    [firebaseUser, pushToast, user.name],
   );
 
   const adminUpdateProject = useCallback(

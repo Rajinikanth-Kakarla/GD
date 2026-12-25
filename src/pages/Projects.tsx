@@ -19,7 +19,7 @@ import {
   sanitizeGithubUrl,
 } from '../utils/garudaLogic';
 import { ExamModal } from '../components/ExamModal';
-import { DEFAULT_ROLES } from '../types/domain';
+import { ProjectHeadWorkflow } from '../components/ProjectHeadWorkflow';
 import type { Project, ProjectStatus, RoleType } from '../types/domain';
 
 const STATUS_OPTIONS: Array<'ALL' | ProjectStatus> = ['ALL', 'OPEN', 'ACTIVE', 'COMPLETED'];
@@ -31,15 +31,12 @@ interface RoleDraft {
 }
 
 function initialRoleDrafts(): RoleDraft[] {
-  return DEFAULT_ROLES.map((r, i) => ({
-    id: `r-${i}`,
-    name: r,
-    slots: i === 0 ? '2' : '1',
-  }));
+  // Every project defines its own team; never pre-populate a fixed role taxonomy.
+  return [];
 }
 
 export function Projects() {
-  const { projects, assignments, isAdmin, isAuthenticated, createProject, pushToast } = useApp();
+  const { projects, assignments, user, isAdmin, isAuthenticated, createProject, pushToast } = useApp();
   const navigate = useNavigate();
 
   const [roleFilter, setRoleFilter] = useState<'ALL' | RoleType>('ALL');
@@ -48,15 +45,13 @@ export function Projects() {
   const [activeExam, setActiveExam] = useState<{ project: Project; roleType: RoleType } | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
 
-  // Create form state with dynamic role rows + optional Project Head
+  // Create form state with dynamic role rows; creator is the initial Project Head
   const [title, setTitle] = useState('');
   const [shortDesc, setShortDesc] = useState('');
   const [domain, setDomain] = useState('Engineering');
   const [stackCsv, setStackCsv] = useState('TypeScript,React,Node.js');
   const [bounty, setBounty] = useState('500');
   const [githubRepoUrl, setGithubRepoUrl] = useState('');
-  const [headName, setHeadName] = useState('');
-  const [headEmail, setHeadEmail] = useState('');
   const [roleDrafts, setRoleDrafts] = useState<RoleDraft[]>(initialRoleDrafts);
   const [newRoleInput, setNewRoleInput] = useState('');
 
@@ -110,20 +105,17 @@ export function Projects() {
       pointBounty: Number(bounty) || 500,
       openSlots,
       githubRepoUrl: githubRepoUrl.trim() || undefined,
-      headName: headName.trim() || undefined,
-      headEmail: headEmail.trim() || undefined,
     });
     setTitle('');
     setShortDesc('');
     setGithubRepoUrl('');
-    setHeadName('');
-    setHeadEmail('');
     setRoleDrafts(initialRoleDrafts());
     setCreateOpen(false);
   };
 
   return (
     <div className="space-y-8">
+      {isAuthenticated && <ProjectHeadWorkflow projects={projects} user={user} isAdmin={isAdmin} />}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-3xl sm:text-4xl font-semibold text-white tracking-[-0.03em]">
@@ -402,53 +394,7 @@ export function Projects() {
                 />
               </label>
 
-              <div className="grid sm:grid-cols-2 gap-4">
-                <label className="block space-y-1.5">
-                  <span className="text-xs font-medium text-gd-text-secondary">Domain</span>
-                  <input
-                    value={domain}
-                    onChange={(e) => setDomain(e.target.value)}
-                    className="w-full px-3.5 py-2 text-sm rounded-lg bg-gd-bg border border-gd-border-strong text-white"
-                  />
-                </label>
-                <label className="block space-y-1.5">
-                  <span className="text-xs font-medium text-gd-text-secondary">Point bounty</span>
-                  <input
-                    type="number"
-                    min={50}
-                    step={50}
-                    value={bounty}
-                    onChange={(e) => setBounty(e.target.value)}
-                    className="w-full px-3.5 py-2 text-sm font-mono tabular-nums rounded-lg bg-gd-bg border border-gd-border-strong text-white"
-                  />
-                </label>
-              </div>
-
-              <div className="grid sm:grid-cols-2 gap-4">
-                <label className="block space-y-1.5">
-                  <span className="text-xs font-medium text-gd-text-secondary">
-                    Project Head Name (optional)
-                  </span>
-                  <input
-                    value={headName}
-                    onChange={(e) => setHeadName(e.target.value)}
-                    placeholder="e.g. Aarav Nair"
-                    className="w-full px-3.5 py-2 text-sm rounded-lg bg-gd-bg border border-gd-border-strong text-white"
-                  />
-                </label>
-                <label className="block space-y-1.5">
-                  <span className="text-xs font-medium text-gd-text-secondary">
-                    Project Head Email (optional)
-                  </span>
-                  <input
-                    type="email"
-                    value={headEmail}
-                    onChange={(e) => setHeadEmail(e.target.value)}
-                    placeholder="lead@domain.com"
-                    className="w-full px-3.5 py-2 text-sm font-mono rounded-lg bg-gd-bg border border-gd-border-strong text-white"
-                  />
-                </label>
-              </div>
+              <p className="text-xs text-gd-text-muted">The project creator is assigned as the initial Project Head. Future leadership changes use the application and offer workflow.</p>
 
               <label className="block space-y-1.5">
                 <span className="text-xs font-medium text-gd-text-secondary">

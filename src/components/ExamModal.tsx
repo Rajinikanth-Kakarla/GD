@@ -1,4 +1,6 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
+import { collection, doc, getDoc } from 'firebase/firestore';
+import { db } from '../lib/firebase';
 import { X, Clock, CheckCircle2, AlertTriangle, ArrowRight } from 'lucide-react';
 import type {
   AssessmentQuestionPublic,
@@ -7,6 +9,7 @@ import type {
   RoleType,
 } from '../types/domain';
 import { useApp } from '../context/AppContext';
+import { getQuestionsForRole, gradeAssessmentLocally } from '../data/assessmentBank';
 
 interface ExamModalProps {
   project: Project;
@@ -17,7 +20,12 @@ interface ExamModalProps {
 
 export function ExamModal({ project, roleType, onClose, onAssigned }: ExamModalProps) {
   const { assignAfterExamPass, pushToast } = useApp();
+  const examSurfaceRef = useRef<HTMLDivElement>(null);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const [questions, setQuestions] = useState<AssessmentQuestionPublic[]>([]);
+  const [customQuestionKey, setCustomQuestionKey] = useState<Array<AssessmentQuestionPublic & { correctIndex: number }>>([]);
+  const [customPassingPercentage, setCustomPassingPercentage] = useState(70);
+  const [hasCustomAssessment, setHasCustomAssessment] = useState(false);
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -25,34 +33,94 @@ export function ExamModal({ project, roleType, onClose, onAssigned }: ExamModalP
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<AssessmentResult | null>(null);
 
+  // Fullscreen is a best-effort focus mode; browsers cannot reliably block inspection.
+  useEffect(() => {
+    const syncFullscreen = () => setIsFullscreen(document.fullscreenElement === examSurfaceRef.current);
+    document.addEventListener('fullscreenchange', syncFullscreen);
+    return () => document.removeEventListener('fullscreenchange', syncFullscreen);
+  }, []);
+
+  useEffect(() => {
+    const blockCommonShortcuts = (event: KeyboardEvent) => {
+      const key = event.key.toLowerCase();
+      const blocked = event.key === 'F12' ||
+        (event.ctrlKey && event.shiftKey && ['i', 'j', 'c'].includes(key)) ||
+        (event.metaKey && event.altKey && ['i', 'j', 'c'].includes(key)) ||
+        ((event.ctrlKey || event.metaKey) && key === 'u');
+      if (blocked) { event.preventDefault(); event.stopPropagation(); }
+    };
+    const blockContextMenu = (event: MouseEvent) => event.preventDefault();
+    document.addEventListener('keydown', blockCommonShortcuts, true);
+    const surface = examSurfaceRef.current;
+    surface?.addEventListener('contextmenu', blockContextMenu);
+    return () => {
+      document.removeEventListener('keydown', blockCommonShortcuts, true);
+      surface?.removeEventListener('contextmenu', blockContextMenu);
+    };
+  }, []);
+
+  const enterFullscreen = async () => {
+    const surface = examSurfaceRef.current;
+    if (!surface) return;
+    try {
+      if (document.fullscreenElement !== surface) await surface.requestFullscreen();
+    } catch {
+      pushToast('Fullscreen is unavailable in this browser. You can continue in the exam window.', 'info');
+    }
+  };
+
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    setError(null);
-    fetch(`/api/assessments/${encodeURIComponent(project.projectId)}/${encodeURIComponent(roleType)}`)
-      .then((res) => res.json())
-      .then((json) => {
-        if (!active) return;
-        if (!json.ok || !Array.isArray(json.questions)) {
-          throw new Error(json.error || 'Could not load role assessment.');
+    const loadAssessment = async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        const id = `A-${project.projectId}-${roleType.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`.slice(0, 120);
+        const snapshot = await getDoc(doc(collection(db, 'assessments'), id));
+        let roleQuestions = getQuestionsForRole(project.projectId, roleType);
+        let keyQuestions: Array<AssessmentQuestionPublic & { correctIndex: number }> = [];
+        let passing = 70;
+        let durationMinutes = 0;
+        let customExists = false;
+        if (snapshot.exists()) {
+          const assessment = snapshot.data();
+          if (assessment.status !== 'PUBLISHED') {
+            roleQuestions = [];
+          } else {
+            customExists = true;
+            keyQuestions = Array.isArray(assessment.questions) ? assessment.questions : [];
+            passing = Number(assessment.passingPercentage) || 70;
+            durationMinutes = Number(assessment.durationMinutes) || 0;
+            roleQuestions = keyQuestions.map(({ correctIndex: _correctIndex, ...question }) => question);
+          }
         }
-        setQuestions(json.questions);
-        const totalTime = json.questions.reduce(
-          (sum: number, q: AssessmentQuestionPublic) => sum + (q.timeLimitSec || 45),
-          0,
-        );
-        setSecondsLeft(Math.max(60, totalTime));
-      })
-      .catch((err) => {
         if (!active) return;
-        setError(err instanceof Error ? err.message : 'Unable to load assessment.');
-      })
-      .finally(() => {
+        setHasCustomAssessment(customExists);
+        setCustomQuestionKey(keyQuestions);
+        setCustomPassingPercentage(passing);
+        if (roleQuestions.length === 0) {
+          setQuestions([]);
+          setError('No published assessment is currently available for this role.');
+        } else {
+          setQuestions(roleQuestions);
+          const totalTime = durationMinutes > 0
+            ? durationMinutes * 60
+            : roleQuestions.reduce((sum, question) => sum + (question.timeLimitSec || 45), 0);
+          setSecondsLeft(Math.max(60, totalTime));
+          setAnswers({});
+          setResult(null);
+        }
+      } catch {
+        if (active) {
+          setQuestions([]);
+          setError('Could not load the assessment. Check your sign-in and Firestore rules.');
+        }
+      } finally {
         if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
+      }
     };
+    void loadAssessment();
+    return () => { active = false; };
   }, [project.projectId, roleType]);
 
   const handleSubmit = useCallback(async () => {
@@ -60,22 +128,31 @@ export function ExamModal({ project, roleType, onClose, onAssigned }: ExamModalP
     setSubmitting(true);
     setError(null);
     try {
-      const res = await fetch('/api/assessments/grade', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          projectId: project.projectId,
-          roleType,
-          answers,
-        }),
-      });
-      const json = await res.json();
-      if (!json.ok || !json.result) {
-        throw new Error(json.error || 'Grading failed.');
-      }
-      setResult(json.result as AssessmentResult);
-      if (json.result.passed) {
-        await assignAfterExamPass(project.projectId, roleType, json.result.scorePct);
+      const graded = hasCustomAssessment
+        ? (() => {
+            const totalPoints = customQuestionKey.reduce((sum, q) => sum + q.points, 0);
+            let earnedPoints = 0;
+            let correctCount = 0;
+            for (const question of customQuestionKey) {
+              if (answers[question.questionId] === question.correctIndex) {
+                earnedPoints += question.points;
+                correctCount += 1;
+              }
+            }
+            const scorePct = totalPoints > 0 ? Math.round((earnedPoints / totalPoints) * 100) : 0;
+            const passed = scorePct >= customPassingPercentage;
+            return {
+              scorePct, passed, earnedPoints, totalPoints, correctCount,
+              questionCount: customQuestionKey.length,
+              feedback: passed
+                ? `Passed with ${scorePct}%. You met the ${customPassingPercentage}% threshold.`
+                : `Scored ${scorePct}%. A minimum of ${customPassingPercentage}% is required.`,
+            };
+          })()
+        : gradeAssessmentLocally(roleType, answers);
+      setResult(graded);
+      if (graded.passed) {
+        await assignAfterExamPass(project.projectId, roleType, graded.scorePct);
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Could not submit assessment.';
@@ -84,7 +161,7 @@ export function ExamModal({ project, roleType, onClose, onAssigned }: ExamModalP
     } finally {
       setSubmitting(false);
     }
-  }, [answers, assignAfterExamPass, project.projectId, pushToast, result, roleType, submitting]);
+  }, [answers, assignAfterExamPass, customPassingPercentage, customQuestionKey, hasCustomAssessment, project.projectId, pushToast, result, roleType, submitting]);
 
   useEffect(() => {
     if (loading || result || questions.length === 0) return;
@@ -104,6 +181,7 @@ export function ExamModal({ project, roleType, onClose, onAssigned }: ExamModalP
 
   return (
     <div
+      ref={examSurfaceRef}
       className="fixed inset-0 z-50 flex items-center justify-center bg-gd-overlay backdrop-blur-sm p-4"
       role="dialog"
       aria-modal="true"
@@ -117,10 +195,15 @@ export function ExamModal({ project, roleType, onClose, onAssigned }: ExamModalP
               {roleType} Assessment — {project.title}
             </h2>
             <p className="text-xs text-gd-text-muted mt-0.5">
-              Server-graded · Minimum 70% required to unlock squad slot
+              GitHub Pages assessment · Client-side grading · Minimum 70% required
             </p>
           </div>
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
+            {!result && !loading && (
+              <button type="button" onClick={() => void enterFullscreen()} className="px-2.5 py-1.5 text-xs rounded-md border border-gd-border-strong text-gd-text-secondary hover:text-gd-text hover:bg-gd-surface-hover">
+                {isFullscreen ? 'Fullscreen on' : 'Enter fullscreen'}
+              </button>
+            )}
             {!result && !loading && (
               <div className="flex items-center gap-1.5 text-xs font-mono tabular-nums text-gd-accent-text bg-gd-accent-soft border border-gd-accent/25 px-2.5 py-1 rounded-md">
                 <Clock className="w-3.5 h-3.5" />
@@ -142,6 +225,12 @@ export function ExamModal({ project, roleType, onClose, onAssigned }: ExamModalP
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6">
+          {!result && !loading && (
+            <div className="rounded-lg border border-gd-border bg-gd-bg px-3 py-2 text-xs text-gd-text-muted">
+              Focus mode: fullscreen and common inspection shortcuts are discouraged. This static assessment is not tamper-proof; answers can be inspected in the browser.
+              {!isFullscreen && <button type="button" onClick={() => void enterFullscreen()} className="ml-2 underline text-gd-text">Enter fullscreen</button>}
+            </div>
+          )}
           {loading && (
             <div className="space-y-4">
               {[1, 2, 3].map((i) => (
