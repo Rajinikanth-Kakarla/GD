@@ -111,8 +111,12 @@ export function AdminAssessmentManager({ projects }: { projects: Project[] }) {
       await setDoc(doc(collection(db, 'assessments'), id), data);
       setStatus(nextStatus);
       setMessage(nextStatus === 'PUBLISHED' ? 'Assessment published.' : nextStatus === 'INACTIVE' ? 'Assessment deactivated.' : 'Draft saved.');
-    } catch {
-      setMessage('Save failed. Confirm you are signed in as the verified Admin and deploy the updated Firestore rules.');
+    } catch (error) {
+      console.error('Assessment save failed:', error);
+      const firebaseError = error as { code?: string; message?: string };
+      setMessage(
+        `Save failed (${firebaseError.code || 'unknown'}): ${firebaseError.message || 'Unknown error'}`,
+      );
     } finally {
       setSaving(false);
     }
