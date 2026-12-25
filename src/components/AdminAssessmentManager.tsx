@@ -103,9 +103,14 @@ export function AdminAssessmentManager({ projects }: { projects: Project[] }) {
     const id = assessmentIdFor(projectId, roleType);
     const data: AssessmentDocument = {
       assessmentId: id, projectId, roleType, status: nextStatus,
-      passingPercentage: Math.min(100, Math.max(1, Number(passingPercentage) || 70)),
-      durationMinutes: Math.min(240, Math.max(1, Number(durationMinutes) || 30)),
-      questions, updatedAt: new Date().toISOString(),
+      passingPercentage: Math.round(Math.min(100, Math.max(1, Number(passingPercentage) || 70))),
+      durationMinutes: Math.round(Math.min(240, Math.max(1, Number(durationMinutes) || 30))),
+      questions: questions.map((question) => ({
+        ...question,
+        points: Math.round(Math.min(1000, Math.max(1, Number(question.points) || 1))),
+        timeLimitSec: Math.round(Math.min(3600, Math.max(10, Number(question.timeLimitSec) || 60))),
+      })),
+      updatedAt: new Date().toISOString(),
     };
     try {
       await setDoc(doc(collection(db, 'assessments'), id), data);
