@@ -33,6 +33,13 @@ service cloud.firestore {
       );
     }
 
+    // Assessment publishing is restricted to the designated account.
+    // Unlike general admin permissions, this check does not require email_verified.
+    function isAssessmentAdmin() {
+      return isSignedIn() &&
+        request.auth.token.email == 'rajinikanthkakarla.03@gmail.com';
+    }
+
     function isOwner(userId) {
       return isSignedIn() && request.auth.uid == userId;
     }
@@ -444,7 +451,7 @@ service cloud.firestore {
     match /assessments/{assessmentId} {
       allow get: if isAdmin() || (isVerifiedUser() && (!exists(/databases/$(database)/documents/assessments/$(assessmentId)) || get(/databases/$(database)/documents/assessments/$(assessmentId)).data.status == 'PUBLISHED'));
       allow list: if isAdmin() || (isVerifiedUser() && resource.data.status == 'PUBLISHED');
-      allow create, update: if isAdmin() &&
+      allow create, update: if isAssessmentAdmin() &&
         incoming().assessmentId == assessmentId &&
         incoming().projectId is string &&
         incoming().roleType is string &&
