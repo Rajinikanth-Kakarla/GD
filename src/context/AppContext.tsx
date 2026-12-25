@@ -1010,9 +1010,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         openSlots: input.openSlots,
         createdBy: firebaseUser.uid,
         updatedAt: now,
+        headUserId: firebaseUser.uid,
+        headEmail: cleanHeadEmail || (firebaseUser.email || '').toLowerCase(),
+        headName: input.headName?.trim() || firebaseUser.displayName?.trim() || user.name,
         ...(safeRepo ? { githubRepoUrl: safeRepo } : {}),
-        ...(cleanHeadEmail ? { headEmail: cleanHeadEmail } : {}),
-        ...(input.headName?.trim() ? { headName: input.headName.trim() } : {}),
       };
       try {
         await setDocWithSheetsMirror(firebaseUser, doc(db, 'projects', newProject.projectId), newProject);
