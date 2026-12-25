@@ -80,6 +80,7 @@ export function ExamModal({ project, roleType, onClose, onAssigned }: ExamModalP
         let roleQuestions = getQuestionsForRole(project.projectId, roleType);
         let keyQuestions: Array<AssessmentQuestionPublic & { correctIndex: number }> = [];
         let passing = 70;
+        let durationMinutes = 0;
         let customExists = false;
         if (snapshot.exists()) {
           const assessment = snapshot.data();
@@ -89,6 +90,7 @@ export function ExamModal({ project, roleType, onClose, onAssigned }: ExamModalP
             customExists = true;
             keyQuestions = Array.isArray(assessment.questions) ? assessment.questions : [];
             passing = Number(assessment.passingPercentage) || 70;
+            durationMinutes = Number(assessment.durationMinutes) || 0;
             roleQuestions = keyQuestions.map(({ correctIndex: _correctIndex, ...question }) => question);
           }
         }
@@ -101,7 +103,9 @@ export function ExamModal({ project, roleType, onClose, onAssigned }: ExamModalP
           setError('No published assessment is currently available for this role.');
         } else {
           setQuestions(roleQuestions);
-          const totalTime = roleQuestions.reduce((sum, question) => sum + (question.timeLimitSec || 45), 0);
+          const totalTime = durationMinutes > 0
+            ? durationMinutes * 60
+            : roleQuestions.reduce((sum, question) => sum + (question.timeLimitSec || 45), 0);
           setSecondsLeft(Math.max(60, totalTime));
           setAnswers({});
           setResult(null);
