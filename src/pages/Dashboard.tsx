@@ -27,6 +27,7 @@ import {
 import { useApp } from '../context/AppContext';
 import { VideoRoom } from '../components/VideoRoom';
 import { GoogleSignInButton } from '../components/GoogleSignInButton';
+import { AdminAssessmentManager } from '../components/AdminAssessmentManager';
 import engineersMonochromeReview from '../assets/images/engineers_monochrome_review_1798092309882.jpg';
 import {
   formatDateTimeShort,
@@ -1778,6 +1779,8 @@ export function Dashboard() {
                 </div>
               )}
             </section>
+
+            <AdminAssessmentManager projects={projects} />
 
             {/* B. Project Custom Roles & Head Assignment */}
             <section className="space-y-4 pt-6 border-t border-gd-border">
