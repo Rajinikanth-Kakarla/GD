@@ -405,6 +405,9 @@ service cloud.firestore {
         incoming().passingPercentage is int &&
         incoming().passingPercentage >= 1 &&
         incoming().passingPercentage <= 100 &&
+        incoming().durationMinutes is int &&
+        incoming().durationMinutes >= 1 &&
+        incoming().durationMinutes <= 240 &&
         incoming().questions is list &&
         incoming().questions.size() >= 1 &&
         incoming().questions.size() <= 100;
