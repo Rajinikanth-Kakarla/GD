@@ -260,6 +260,46 @@ service cloud.firestore {
     }
 
     // Projects (public read, admin full manage, project head can manage invites)
+    // Project Head applications: applicants manage only their own application; admins review and assign.
+    match /project_head_applications/{applicationId} {
+      allow get: if isVerifiedUser() && (
+        isAdmin() || resource.data.applicantId == request.auth.uid
+      );
+      allow list: if isVerifiedUser() && (
+        isAdmin() || resource.data.applicantId == request.auth.uid
+      );
+      allow create: if isVerifiedUser() &&
+        incoming().applicationId == applicationId &&
+        incoming().projectId is string &&
+        exists(/databases/$(database)/documents/projects/$(incoming().projectId)) &&
+        incoming().applicantId == request.auth.uid &&
+        incoming().applicantName is string &&
+        incoming().applicantName.size() >= 1 &&
+        incoming().applicantName.size() <= 120 &&
+        incoming().applicantEmail == request.auth.token.email &&
+        incoming().message is string &&
+        incoming().message.size() <= 1000 &&
+        incoming().status == 'PENDING' &&
+        incoming().createdAt is string &&
+        incoming().updatedAt is string;
+      allow update: if isVerifiedUser() && (
+        (isAdmin() &&
+          incoming().applicationId == existing().applicationId &&
+          incoming().projectId == existing().projectId &&
+          incoming().applicantId == existing().applicantId &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) &&
+          incoming().status in ['OFFERED', 'REJECTED', 'ASSIGNED']) ||
+        (existing().applicantId == request.auth.uid &&
+          existing().status == 'OFFERED' &&
+          incoming().applicationId == existing().applicationId &&
+          incoming().projectId == existing().projectId &&
+          incoming().applicantId == existing().applicantId &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) &&
+          incoming().status in ['ACCEPTED', 'DECLINED'])
+      );
+      allow delete: if isAdmin();
+    }
+
     match /projects/{projectId} {
       allow get: if isValidId(projectId);
       allow list: if true;
