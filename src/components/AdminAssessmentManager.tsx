@@ -159,9 +159,14 @@ export function AdminAssessmentManager({ projects }: { projects: Project[] }) {
         {!!roles.length && <>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <span className="text-xs text-gd-text-muted">Status: <strong className="text-white">{status}</strong></span>
-            <label className="flex items-center gap-2 text-xs text-gd-text-muted">Passing percentage
-              <input type="number" min={1} max={100} value={passingPercentage} onChange={(e) => setPassingPercentage(Number(e.target.value))} className="w-20 px-2 py-1.5 rounded-lg bg-gd-bg border border-gd-border-strong text-white" />
-            </label>
+            <div className="flex flex-wrap gap-3">
+              <label className="flex items-center gap-2 text-xs text-gd-text-muted">Passing percentage
+                <input type="number" min={1} max={100} value={passingPercentage} onChange={(e) => setPassingPercentage(Number(e.target.value))} className="w-20 px-2 py-1.5 rounded-lg bg-gd-bg border border-gd-border-strong text-white" />
+              </label>
+              <label className="flex items-center gap-2 text-xs text-gd-text-muted">Duration (minutes)
+                <input type="number" min={1} max={240} value={durationMinutes} onChange={(e) => setDurationMinutes(Number(e.target.value))} className="w-20 px-2 py-1.5 rounded-lg bg-gd-bg border border-gd-border-strong text-white" />
+              </label>
+            </div>
           </div>
           {loading ? <p className="text-sm text-gd-text-muted">Loading assessment…</p> : questions.map((q, index) => (
             <article key={q.questionId} className="rounded-xl border border-gd-border bg-gd-bg p-4 space-y-3">
