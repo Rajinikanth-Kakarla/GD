@@ -397,31 +397,6 @@ export function Projects() {
               <p className="text-xs text-gd-text-muted">The project creator is assigned as the initial Project Head. Future leadership changes use the application and offer workflow.</p>
 
               <label className="block space-y-1.5">
-                  <span className="text-xs font-medium text-gd-text-secondary">
-                    Project Head Name (optional)
-                  </span>
-                  <input
-                    value={headName}
-                    onChange={(e) => setHeadName(e.target.value)}
-                    placeholder="e.g. Aarav Nair"
-                    className="w-full px-3.5 py-2 text-sm rounded-lg bg-gd-bg border border-gd-border-strong text-white"
-                  />
-                </label>
-                <label className="block space-y-1.5">
-                  <span className="text-xs font-medium text-gd-text-secondary">
-                    Project Head Email (optional)
-                  </span>
-                  <input
-                    type="email"
-                    value={headEmail}
-                    onChange={(e) => setHeadEmail(e.target.value)}
-                    placeholder="lead@domain.com"
-                    className="w-full px-3.5 py-2 text-sm font-mono rounded-lg bg-gd-bg border border-gd-border-strong text-white"
-                  />
-                </label>
-              </div>
-
-              <label className="block space-y-1.5">
                 <span className="text-xs font-medium text-gd-text-secondary">
                   Tech stack (comma-separated)
                 </span>
