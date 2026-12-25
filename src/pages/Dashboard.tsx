@@ -28,6 +28,7 @@ import { useApp } from '../context/AppContext';
 import { VideoRoom } from '../components/VideoRoom';
 import { GoogleSignInButton } from '../components/GoogleSignInButton';
 import { AdminAssessmentManager } from '../components/AdminAssessmentManager';
+import { ProjectHeadWorkflow } from '../components/ProjectHeadWorkflow';
 import engineersMonochromeReview from '../assets/images/engineers_monochrome_review_1798092309882.jpg';
 import {
   formatDateTimeShort,
@@ -1781,6 +1782,7 @@ export function Dashboard() {
             </section>
 
             <AdminAssessmentManager projects={projects} />
+            <ProjectHeadWorkflow projects={projects} user={user} isAdmin={isAdmin} />
 
             {/* B. Project Custom Roles & Head Assignment */}
             <section className="space-y-4 pt-6 border-t border-gd-border">
