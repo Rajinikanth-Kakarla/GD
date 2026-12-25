@@ -394,10 +394,9 @@ export function Projects() {
                 />
               </label>
 
-              <p className="text-xs text-gd-text-muted">The project creator is assigned as the initial Project Head. Future leadership changes use the application and offer workflow.</p>>
+              <p className="text-xs text-gd-text-muted">The project creator is assigned as the initial Project Head. Future leadership changes use the application and offer workflow.</p>
 
-              <div className="grid sm:grid-cols-2 gap-4">
-                <label className="block space-y-1.5">
+              <label className="block space-y-1.5">
                   <span className="text-xs font-medium text-gd-text-secondary">
                     Project Head Name (optional)
                   </span>
