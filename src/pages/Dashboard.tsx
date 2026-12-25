@@ -1789,7 +1789,7 @@ export function Dashboard() {
               <div>
                 <h2 className="text-xl font-semibold text-white">Manage project roles & heads</h2>
                 <p className="text-xs text-gd-text-muted mt-1">
-                  Add or remove custom roles on any project and assign Project Heads by email.
+                  Manage project roles and status. Project Head changes must go through the application, offer, and acceptance workflow.
                 </p>
               </div>
               {projects.length === 0 ? (
@@ -1827,30 +1827,8 @@ export function Dashboard() {
                           </select>
                         </div>
 
-                        <div className="grid sm:grid-cols-2 gap-3">
-                          <input
-                            value={draft.headName}
-                            onChange={(e) =>
-                              setProjectDrafts((prev) => ({
-                                ...prev,
-                                [project.projectId]: { ...draft, headName: e.target.value },
-                              }))
-                            }
-                            placeholder="Project Head Name"
-                            className="px-3 py-2 text-xs rounded-lg bg-gd-bg border border-gd-border-strong text-white"
-                          />
-                          <input
-                            type="email"
-                            value={draft.headEmail}
-                            onChange={(e) =>
-                              setProjectDrafts((prev) => ({
-                                ...prev,
-                                [project.projectId]: { ...draft, headEmail: e.target.value },
-                              }))
-                            }
-                            placeholder="Project Head Email"
-                            className="px-3 py-2 text-xs font-mono rounded-lg bg-gd-bg border border-gd-border-strong text-white"
-                          />
+                        <div className="rounded-lg border border-gd-border bg-gd-bg px-3 py-2 text-xs text-gd-text-muted">
+                          Current Project Head: <span className="text-white">{project.headName || project.headEmail || 'Project creator'}</span>
                         </div>
 
                         <div className="flex flex-wrap gap-2">
