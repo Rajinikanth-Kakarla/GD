@@ -19,7 +19,6 @@ import {
   sanitizeGithubUrl,
 } from '../utils/garudaLogic';
 import { ExamModal } from '../components/ExamModal';
-import { DEFAULT_ROLES } from '../types/domain';
 import type { Project, ProjectStatus, RoleType } from '../types/domain';
 
 const STATUS_OPTIONS: Array<'ALL' | ProjectStatus> = ['ALL', 'OPEN', 'ACTIVE', 'COMPLETED'];
@@ -31,11 +30,8 @@ interface RoleDraft {
 }
 
 function initialRoleDrafts(): RoleDraft[] {
-  return DEFAULT_ROLES.map((r, i) => ({
-    id: `r-${i}`,
-    name: r,
-    slots: i === 0 ? '2' : '1',
-  }));
+  // Every project defines its own team; never pre-populate a fixed role taxonomy.
+  return [];
 }
 
 export function Projects() {
