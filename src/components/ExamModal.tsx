@@ -195,7 +195,7 @@ export function ExamModal({ project, roleType, onClose, onAssigned }: ExamModalP
               {roleType} Assessment — {project.title}
             </h2>
             <p className="text-xs text-gd-text-muted mt-0.5">
-              GitHub Pages assessment · Client-side grading · Minimum 70% required
+              GitHub Pages assessment · Client-side grading · Minimum {customPassingPercentage}% required
             </p>
           </div>
           <div className="flex items-center gap-2 shrink-0">
