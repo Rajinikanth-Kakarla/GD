@@ -395,7 +395,7 @@ service cloud.firestore {
     // Assessments: Admin authors and publishes; verified users can read published assessments.
     // Correct answers are client-readable in this GitHub Pages-only phase.
     match /assessments/{assessmentId} {
-      allow get: if isAdmin() || (isVerifiedUser() && exists(/databases/$(database)/documents/assessments/$(assessmentId)) && get(/databases/$(database)/documents/assessments/$(assessmentId)).data.status == 'PUBLISHED');
+      allow get: if isAdmin() || (isVerifiedUser() && (!exists(/databases/$(database)/documents/assessments/$(assessmentId)) || get(/databases/$(database)/documents/assessments/$(assessmentId)).data.status == 'PUBLISHED'));
       allow list: if isAdmin() || (isVerifiedUser() && resource.data.status == 'PUBLISHED');
       allow create, update: if isAdmin() &&
         incoming().assessmentId == assessmentId &&
