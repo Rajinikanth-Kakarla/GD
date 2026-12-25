@@ -1026,7 +1026,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         );
       }
     },
-    [firebaseUser, pushToast],
+    [firebaseUser, pushToast, user.name],
   );
 
   const adminUpdateProject = useCallback(
