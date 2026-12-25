@@ -19,6 +19,7 @@ import {
   sanitizeGithubUrl,
 } from '../utils/garudaLogic';
 import { ExamModal } from '../components/ExamModal';
+import { ProjectHeadWorkflow } from '../components/ProjectHeadWorkflow';
 import type { Project, ProjectStatus, RoleType } from '../types/domain';
 
 const STATUS_OPTIONS: Array<'ALL' | ProjectStatus> = ['ALL', 'OPEN', 'ACTIVE', 'COMPLETED'];
@@ -35,7 +36,7 @@ function initialRoleDrafts(): RoleDraft[] {
 }
 
 export function Projects() {
-  const { projects, assignments, isAdmin, isAuthenticated, createProject, pushToast } = useApp();
+  const { projects, assignments, user, isAdmin, isAuthenticated, createProject, pushToast } = useApp();
   const navigate = useNavigate();
 
   const [roleFilter, setRoleFilter] = useState<'ALL' | RoleType>('ALL');
@@ -120,6 +121,7 @@ export function Projects() {
 
   return (
     <div className="space-y-8">
+      {isAuthenticated && <ProjectHeadWorkflow projects={projects} user={user} isAdmin={isAdmin} />}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-3xl sm:text-4xl font-semibold text-white tracking-[-0.03em]">
