@@ -45,15 +45,13 @@ export function Projects() {
   const [activeExam, setActiveExam] = useState<{ project: Project; roleType: RoleType } | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
 
-  // Create form state with dynamic role rows + optional Project Head
+  // Create form state with dynamic role rows; creator is the initial Project Head
   const [title, setTitle] = useState('');
   const [shortDesc, setShortDesc] = useState('');
   const [domain, setDomain] = useState('Engineering');
   const [stackCsv, setStackCsv] = useState('TypeScript,React,Node.js');
   const [bounty, setBounty] = useState('500');
   const [githubRepoUrl, setGithubRepoUrl] = useState('');
-  const [headName, setHeadName] = useState('');
-  const [headEmail, setHeadEmail] = useState('');
   const [roleDrafts, setRoleDrafts] = useState<RoleDraft[]>(initialRoleDrafts);
   const [newRoleInput, setNewRoleInput] = useState('');
 
@@ -107,14 +105,10 @@ export function Projects() {
       pointBounty: Number(bounty) || 500,
       openSlots,
       githubRepoUrl: githubRepoUrl.trim() || undefined,
-      headName: headName.trim() || undefined,
-      headEmail: headEmail.trim() || undefined,
     });
     setTitle('');
     setShortDesc('');
     setGithubRepoUrl('');
-    setHeadName('');
-    setHeadEmail('');
     setRoleDrafts(initialRoleDrafts());
     setCreateOpen(false);
   };
@@ -400,27 +394,7 @@ export function Projects() {
                 />
               </label>
 
-              <div className="grid sm:grid-cols-2 gap-4">
-                <label className="block space-y-1.5">
-                  <span className="text-xs font-medium text-gd-text-secondary">Domain</span>
-                  <input
-                    value={domain}
-                    onChange={(e) => setDomain(e.target.value)}
-                    className="w-full px-3.5 py-2 text-sm rounded-lg bg-gd-bg border border-gd-border-strong text-white"
-                  />
-                </label>
-                <label className="block space-y-1.5">
-                  <span className="text-xs font-medium text-gd-text-secondary">Point bounty</span>
-                  <input
-                    type="number"
-                    min={50}
-                    step={50}
-                    value={bounty}
-                    onChange={(e) => setBounty(e.target.value)}
-                    className="w-full px-3.5 py-2 text-sm font-mono tabular-nums rounded-lg bg-gd-bg border border-gd-border-strong text-white"
-                  />
-                </label>
-              </div>
+              <p className="text-xs text-gd-text-muted">The project creator is assigned as the initial Project Head. Future leadership changes use the application and offer workflow.</p>>
 
               <div className="grid sm:grid-cols-2 gap-4">
                 <label className="block space-y-1.5">
