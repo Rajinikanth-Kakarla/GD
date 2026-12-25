@@ -7,6 +7,7 @@ import type {
   RoleType,
 } from '../types/domain';
 import { useApp } from '../context/AppContext';
+import { getQuestionsForRole, gradeAssessmentLocally } from '../data/assessmentBank';
 
 interface ExamModalProps {
   project: Project;
@@ -64,38 +65,24 @@ export function ExamModal({ project, roleType, onClose, onAssigned }: ExamModalP
   };
 
   useEffect(() => {
-    let active = true;
     setLoading(true);
     setError(null);
-    fetch(`/api/assessments/${encodeURIComponent(project.projectId)}/${encodeURIComponent(roleType)}`)
-      .then(async (res) => {
-        if (!res.ok) throw new Error('Assessment request failed (' + res.status + '). Check that the assessment API is available.');
-        const contentType = res.headers.get('content-type') || '';
-        if (!contentType.includes('application/json')) throw new Error('Assessment API returned a non-JSON response. The API may not be deployed at this address.');
-        return res.json();
-      })
-      .then((json) => {
-        if (!active) return;
-        if (!json.ok || !Array.isArray(json.questions)) {
-          throw new Error(json.error || 'Could not load role assessment.');
-        }
-        setQuestions(json.questions);
-        const totalTime = json.questions.reduce(
-          (sum: number, q: AssessmentQuestionPublic) => sum + (q.timeLimitSec || 45),
-          0,
-        );
-        setSecondsLeft(Math.max(60, totalTime));
-      })
-      .catch((err) => {
-        if (!active) return;
-        setError(err instanceof Error ? err.message : 'Unable to load assessment.');
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
+    const roleQuestions = getQuestionsForRole(project.projectId, roleType);
+    if (roleQuestions.length === 0) {
+      setQuestions([]);
+      setError('No assessment is currently available for this role.');
+      setLoading(false);
+      return;
+    }
+    setQuestions(roleQuestions);
+    const totalTime = roleQuestions.reduce(
+      (sum, question) => sum + (question.timeLimitSec || 45),
+      0,
+    );
+    setSecondsLeft(Math.max(60, totalTime));
+    setAnswers({});
+    setResult(null);
+    setLoading(false);
   }, [project.projectId, roleType]);
 
   const handleSubmit = useCallback(async () => {
@@ -103,25 +90,10 @@ export function ExamModal({ project, roleType, onClose, onAssigned }: ExamModalP
     setSubmitting(true);
     setError(null);
     try {
-      const res = await fetch('/api/assessments/grade', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          projectId: project.projectId,
-          roleType,
-          answers,
-        }),
-      });
-      if (!res.ok) throw new Error('Grading request failed (' + res.status + ').');
-      const contentType = res.headers.get('content-type') || '';
-      if (!contentType.includes('application/json')) throw new Error('Grading API returned a non-JSON response.');
-      const json = await res.json();
-      if (!json.ok || !json.result) {
-        throw new Error(json.error || 'Grading failed.');
-      }
-      setResult(json.result as AssessmentResult);
-      if (json.result.passed) {
-        await assignAfterExamPass(project.projectId, roleType, json.result.scorePct);
+      const graded = gradeAssessmentLocally(roleType, answers);
+      setResult(graded);
+      if (graded.passed) {
+        await assignAfterExamPass(project.projectId, roleType, graded.scorePct);
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Could not submit assessment.';
@@ -164,7 +136,7 @@ export function ExamModal({ project, roleType, onClose, onAssigned }: ExamModalP
               {roleType} Assessment — {project.title}
             </h2>
             <p className="text-xs text-gd-text-muted mt-0.5">
-              Timed assessment · Minimum 70% required to unlock squad slot
+              GitHub Pages assessment · Client-side grading · Minimum 70% required
             </p>
           </div>
           <div className="flex items-center gap-2 shrink-0">
@@ -196,7 +168,7 @@ export function ExamModal({ project, roleType, onClose, onAssigned }: ExamModalP
         <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6">
           {!result && !loading && (
             <div className="rounded-lg border border-gd-border bg-gd-bg px-3 py-2 text-xs text-gd-text-muted">
-              Focus mode: fullscreen and common inspection shortcuts are discouraged. Browser developer tools and page inspection cannot be reliably blocked.
+              Focus mode: fullscreen and common inspection shortcuts are discouraged. This static assessment is not tamper-proof; answers can be inspected in the browser.
               {!isFullscreen && <button type="button" onClick={() => void enterFullscreen()} className="ml-2 underline text-gd-text">Enter fullscreen</button>}
             </div>
           )}
