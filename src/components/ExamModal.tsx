@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { X, Clock, CheckCircle2, AlertTriangle, ArrowRight } from 'lucide-react';
 import type {
   AssessmentQuestionPublic,
@@ -17,6 +17,8 @@ interface ExamModalProps {
 
 export function ExamModal({ project, roleType, onClose, onAssigned }: ExamModalProps) {
   const { assignAfterExamPass, pushToast } = useApp();
+  const examSurfaceRef = useRef<HTMLDivElement>(null);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const [questions, setQuestions] = useState<AssessmentQuestionPublic[]>([]);
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
@@ -25,12 +27,53 @@ export function ExamModal({ project, roleType, onClose, onAssigned }: ExamModalP
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<AssessmentResult | null>(null);
 
+  // Fullscreen is a best-effort focus mode; browsers cannot reliably block inspection.
+  useEffect(() => {
+    const syncFullscreen = () => setIsFullscreen(document.fullscreenElement === examSurfaceRef.current);
+    document.addEventListener('fullscreenchange', syncFullscreen);
+    return () => document.removeEventListener('fullscreenchange', syncFullscreen);
+  }, []);
+
+  useEffect(() => {
+    const blockCommonShortcuts = (event: KeyboardEvent) => {
+      const key = event.key.toLowerCase();
+      const blocked = event.key === 'F12' ||
+        (event.ctrlKey && event.shiftKey && ['i', 'j', 'c'].includes(key)) ||
+        (event.metaKey && event.altKey && ['i', 'j', 'c'].includes(key)) ||
+        ((event.ctrlKey || event.metaKey) && key === 'u');
+      if (blocked) { event.preventDefault(); event.stopPropagation(); }
+    };
+    const blockContextMenu = (event: MouseEvent) => event.preventDefault();
+    document.addEventListener('keydown', blockCommonShortcuts, true);
+    const surface = examSurfaceRef.current;
+    surface?.addEventListener('contextmenu', blockContextMenu);
+    return () => {
+      document.removeEventListener('keydown', blockCommonShortcuts, true);
+      surface?.removeEventListener('contextmenu', blockContextMenu);
+    };
+  }, []);
+
+  const enterFullscreen = async () => {
+    const surface = examSurfaceRef.current;
+    if (!surface) return;
+    try {
+      if (document.fullscreenElement !== surface) await surface.requestFullscreen();
+    } catch {
+      pushToast('Fullscreen is unavailable in this browser. You can continue in the exam window.', 'info');
+    }
+  };
+
   useEffect(() => {
     let active = true;
     setLoading(true);
     setError(null);
     fetch(`/api/assessments/${encodeURIComponent(project.projectId)}/${encodeURIComponent(roleType)}`)
-      .then((res) => res.json())
+      .then(async (res) => {
+        if (!res.ok) throw new Error('Assessment request failed (' + res.status + '). Check that the assessment API is available.');
+        const contentType = res.headers.get('content-type') || '';
+        if (!contentType.includes('application/json')) throw new Error('Assessment API returned a non-JSON response. The API may not be deployed at this address.');
+        return res.json();
+      })
       .then((json) => {
         if (!active) return;
         if (!json.ok || !Array.isArray(json.questions)) {
@@ -69,6 +112,9 @@ export function ExamModal({ project, roleType, onClose, onAssigned }: ExamModalP
           answers,
         }),
       });
+      if (!res.ok) throw new Error('Grading request failed (' + res.status + ').');
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) throw new Error('Grading API returned a non-JSON response.');
       const json = await res.json();
       if (!json.ok || !json.result) {
         throw new Error(json.error || 'Grading failed.');
@@ -104,6 +150,7 @@ export function ExamModal({ project, roleType, onClose, onAssigned }: ExamModalP
 
   return (
     <div
+      ref={examSurfaceRef}
       className="fixed inset-0 z-50 flex items-center justify-center bg-gd-overlay backdrop-blur-sm p-4"
       role="dialog"
       aria-modal="true"
@@ -117,10 +164,15 @@ export function ExamModal({ project, roleType, onClose, onAssigned }: ExamModalP
               {roleType} Assessment — {project.title}
             </h2>
             <p className="text-xs text-gd-text-muted mt-0.5">
-              Server-graded · Minimum 70% required to unlock squad slot
+              Timed assessment · Minimum 70% required to unlock squad slot
             </p>
           </div>
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
+            {!result && !loading && (
+              <button type="button" onClick={() => void enterFullscreen()} className="px-2.5 py-1.5 text-xs rounded-md border border-gd-border-strong text-gd-text-secondary hover:text-gd-text hover:bg-gd-surface-hover">
+                {isFullscreen ? 'Fullscreen on' : 'Enter fullscreen'}
+              </button>
+            )}
             {!result && !loading && (
               <div className="flex items-center gap-1.5 text-xs font-mono tabular-nums text-gd-accent-text bg-gd-accent-soft border border-gd-accent/25 px-2.5 py-1 rounded-md">
                 <Clock className="w-3.5 h-3.5" />
@@ -142,6 +194,12 @@ export function ExamModal({ project, roleType, onClose, onAssigned }: ExamModalP
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6">
+          {!result && !loading && (
+            <div className="rounded-lg border border-gd-border bg-gd-bg px-3 py-2 text-xs text-gd-text-muted">
+              Focus mode: fullscreen and common inspection shortcuts are discouraged. Browser developer tools and page inspection cannot be reliably blocked.
+              {!isFullscreen && <button type="button" onClick={() => void enterFullscreen()} className="ml-2 underline text-gd-text">Enter fullscreen</button>}
+            </div>
+          )}
           {loading && (
             <div className="space-y-4">
               {[1, 2, 3].map((i) => (
