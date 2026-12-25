@@ -295,7 +295,14 @@ service cloud.firestore {
           incoming().projectId == existing().projectId &&
           incoming().applicantId == existing().applicantId &&
           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) &&
-          incoming().status in ['ACCEPTED', 'DECLINED'])
+          incoming().status in ['ACCEPTED', 'DECLINED']) ||
+        (existing().applicantId == request.auth.uid &&
+          existing().status in ['REJECTED', 'DECLINED'] &&
+          incoming().applicationId == existing().applicationId &&
+          incoming().projectId == existing().projectId &&
+          incoming().applicantId == existing().applicantId &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'message', 'createdAt', 'updatedAt']) &&
+          incoming().status == 'PENDING')
       );
       allow delete: if isAdmin();
     }
