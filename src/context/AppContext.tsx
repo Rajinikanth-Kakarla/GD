@@ -997,7 +997,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
       const now = new Date().toISOString();
       const totalSlots = Object.values(input.openSlots).reduce((s, n) => s + Math.max(0, n), 0);
-      const cleanHeadEmail = input.headEmail?.trim().toLowerCase() || '';
       const newProject: Project = {
         projectId: makeId('PRJ'),
         title: input.title.trim(),
@@ -1011,8 +1010,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         createdBy: firebaseUser.uid,
         updatedAt: now,
         headUserId: firebaseUser.uid,
-        headEmail: cleanHeadEmail || (firebaseUser.email || '').toLowerCase(),
-        headName: input.headName?.trim() || firebaseUser.displayName?.trim() || user.name,
+        headEmail: (firebaseUser.email || '').toLowerCase(),
+        headName: firebaseUser.displayName?.trim() || user.name,
         ...(safeRepo ? { githubRepoUrl: safeRepo } : {}),
       };
       try {
