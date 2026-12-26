@@ -12,7 +12,7 @@ const REGION = "asia-south1";
 
 type AnswerMap = Record<string, number>;
 
-function requireVerifiedUser(request: { auth?: { uid: string; token: Record<string, unknown> } | null }) {
+function requireVerifiedUser(request: { auth?: { uid: string; token: { email_verified?: unknown } } | null }) {
   if (!request.auth) throw new HttpsError("unauthenticated", "Sign in to submit this assessment.");
   if (request.auth.token.email_verified !== true) {
     throw new HttpsError("permission-denied", "Verify your email before submitting an assessment.");
