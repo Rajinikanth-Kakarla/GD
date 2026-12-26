@@ -637,6 +637,36 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const now = new Date().toISOString();
       const effectiveUid = firebaseUser?.uid || user.uid || 'guest';
 
+      // Project Head assessment passes are applications for Admin review, never assignments.
+      if (/project[ _-]?head/i.test(roleType)) {
+        if (!firebaseUser || !effectiveUid || effectiveUid === 'guest') {
+          throw new Error('Sign in before submitting a Project Head assessment.');
+        }
+        const applicationId = `PHA-${projectId}-${effectiveUid}`.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 128);
+        const applicationRef = doc(db, 'project_head_applications', applicationId);
+        const existingApplication = await getDoc(applicationRef);
+        if (existingApplication.exists() && !['REJECTED', 'DECLINED'].includes(String(existingApplication.data().status))) {
+          pushToast('Your Project Head assessment is already awaiting review or has been processed.', 'info');
+          return;
+        }
+        const application = {
+          applicationId,
+          projectId,
+          applicantId: effectiveUid,
+          applicantName: user.name,
+          applicantEmail: user.email.toLowerCase(),
+          message: 'Submitted through the Project Head assessment.',
+          scorePct: Math.round(Math.max(0, Math.min(100, scorePct))),
+          status: 'PENDING',
+          source: 'ASSESSMENT',
+          createdAt: now,
+          updatedAt: now,
+        };
+        await setDocWithSheetsMirror(firebaseUser, applicationRef, application);
+        pushToast('Assessment passed. Your score has been sent to the Admin for review. No Project Head access has been granted.', 'success');
+        return;
+      }
+
       const alreadyAssigned = assignments.some(
         (a) => a.projectId === projectId && a.userId === effectiveUid,
       );
