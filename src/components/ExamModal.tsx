@@ -73,7 +73,6 @@ export function ExamModal({ project, roleType, onClose, onAssigned }: ExamModalP
       setLoading(true);
       setError(null);
       try {
-        const id = `A-${project.projectId}-${roleType.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`.slice(0, 120);
         let roleQuestions = getQuestionsForRole(project.projectId, roleType);
         let passing = 70;
         let durationMinutes = 0;
