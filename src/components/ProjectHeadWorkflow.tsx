@@ -12,6 +12,8 @@ interface HeadApplication {
   applicantName: string;
   applicantEmail: string;
   message: string;
+  scorePct?: number;
+  source?: 'ASSESSMENT' | 'MANUAL';
   status: ApplicationStatus;
   createdAt: string;
   updatedAt: string;
@@ -162,7 +164,7 @@ export function ProjectHeadWorkflow({ projects, user, isAdmin }: {
             <div className="flex flex-wrap items-center gap-3 text-xs">
               {typeof application.scorePct === 'number' && (
                 <span className="rounded-lg border border-gd-border px-3 py-2 text-white">
-                  Assessment score: <strong>{application.scorePct}%</strong>
+                  Reported assessment score: <strong>{application.scorePct}%</strong>
                 </span>
               )}
               <span className="text-gd-text-muted">
