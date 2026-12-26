@@ -141,10 +141,11 @@ export function ProjectHeadWorkflow({ projects, user, isAdmin }: {
               <p className="text-sm font-semibold text-white">{project.title}</p>
               <span className="text-[11px] text-gd-text-muted">{isCurrentHead ? 'You are Project Head' : current?.status || 'No application'}</span>
             </div>
-            {!isCurrentHead && (!current || current.status === 'REJECTED' || current.status === 'DECLINED') && <>
-              <textarea value={messageByProject[project.projectId] || ''} onChange={(e) => setMessageByProject((prev) => ({ ...prev, [project.projectId]: e.target.value }))} placeholder="Why would you like to lead this project? (optional)" rows={2} className="w-full rounded-lg border border-gd-border bg-gd-surface px-3 py-2 text-xs text-white" />
-              <button type="button" disabled={busyId.length > 0} onClick={() => void apply(project)} className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-semibold text-black disabled:opacity-50"><Send className="h-3 w-3" />Apply for Project Head</button>
-            </>}
+            {!isCurrentHead && (!current || current.status === 'REJECTED' || current.status === 'DECLINED') && (
+              <p className="text-xs text-gd-text-muted">
+                Complete the Project Head assessment for this project to submit an application. Passing the assessment does not grant access automatically.
+              </p>
+            )}
             {current?.status === 'OFFERED' && <div className="flex gap-2"><button type="button" disabled={busyId.length > 0} onClick={() => void changeStatus(current, 'ACCEPTED')} className="rounded-full bg-white px-3 py-2 text-xs font-semibold text-black">Accept offer</button><button type="button" disabled={busyId.length > 0} onClick={() => void changeStatus(current, 'DECLINED')} className="rounded-full border border-gd-border px-3 py-2 text-xs text-white">Decline</button></div>}
             {current?.status === 'ACCEPTED' && <p className="text-xs text-emerald-300">Offer accepted. Waiting for project owner confirmation.</p>}
           </article>;
