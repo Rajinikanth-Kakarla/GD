@@ -1,6 +1,5 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
-import { collection, doc, getDoc } from 'firebase/firestore';
-import { db } from '../lib/firebase';
+import { getFunctions, httpsCallable } from 'firebase/functions';
 import { X, Clock, CheckCircle2, AlertTriangle, ArrowRight } from 'lucide-react';
 import type {
   AssessmentQuestionPublic,
@@ -23,7 +22,6 @@ export function ExamModal({ project, roleType, onClose, onAssigned }: ExamModalP
   const examSurfaceRef = useRef<HTMLDivElement>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [questions, setQuestions] = useState<AssessmentQuestionPublic[]>([]);
-  const [customQuestionKey, setCustomQuestionKey] = useState<Array<AssessmentQuestionPublic & { correctIndex: number }>>([]);
   const [customPassingPercentage, setCustomPassingPercentage] = useState(70);
   const [hasCustomAssessment, setHasCustomAssessment] = useState(false);
   const [answers, setAnswers] = useState<Record<string, number>>({});
@@ -76,27 +74,29 @@ export function ExamModal({ project, roleType, onClose, onAssigned }: ExamModalP
       setError(null);
       try {
         const id = `A-${project.projectId}-${roleType.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`.slice(0, 120);
-        const snapshot = await getDoc(doc(collection(db, 'assessments'), id));
         let roleQuestions = getQuestionsForRole(project.projectId, roleType);
-        let keyQuestions: Array<AssessmentQuestionPublic & { correctIndex: number }> = [];
         let passing = 70;
         let durationMinutes = 0;
         let customExists = false;
-        if (snapshot.exists()) {
-          const assessment = snapshot.data();
-          if (assessment.status !== 'PUBLISHED') {
-            roleQuestions = [];
-          } else {
-            customExists = true;
-            keyQuestions = Array.isArray(assessment.questions) ? assessment.questions : [];
-            passing = Number(assessment.passingPercentage) || 70;
-            durationMinutes = Number(assessment.durationMinutes) || 0;
-            roleQuestions = keyQuestions.map(({ correctIndex: _correctIndex, ...question }) => question);
-          }
+        const functions = getFunctions(undefined, 'asia-south1');
+        const loadPublished = httpsCallable(functions, 'getPublishedAssessment');
+        try {
+          const response = await loadPublished({ projectId: project.projectId, roleType });
+          const assessment = response.data as {
+            passingPercentage: number;
+            durationMinutes: number;
+            questions: AssessmentQuestionPublic[];
+          };
+          customExists = true;
+          passing = Number(assessment.passingPercentage) || 70;
+          durationMinutes = Number(assessment.durationMinutes) || 0;
+          roleQuestions = assessment.questions;
+        } catch (callError) {
+          const code = (callError as { code?: string }).code || '';
+          if (!code.includes('not-found')) throw callError;
         }
         if (!active) return;
         setHasCustomAssessment(customExists);
-        setCustomQuestionKey(keyQuestions);
         setCustomPassingPercentage(passing);
         if (roleQuestions.length === 0) {
           setQuestions([]);
@@ -129,26 +129,11 @@ export function ExamModal({ project, roleType, onClose, onAssigned }: ExamModalP
     setError(null);
     try {
       const graded = hasCustomAssessment
-        ? (() => {
-            const totalPoints = customQuestionKey.reduce((sum, q) => sum + q.points, 0);
-            let earnedPoints = 0;
-            let correctCount = 0;
-            for (const question of customQuestionKey) {
-              if (answers[question.questionId] === question.correctIndex) {
-                earnedPoints += question.points;
-                correctCount += 1;
-              }
-            }
-            const scorePct = totalPoints > 0 ? Math.round((earnedPoints / totalPoints) * 100) : 0;
-            const passed = scorePct >= customPassingPercentage;
-            return {
-              scorePct, passed, earnedPoints, totalPoints, correctCount,
-              questionCount: customQuestionKey.length,
-              feedback: passed
-                ? `Passed with ${scorePct}%. You met the ${customPassingPercentage}% threshold.`
-                : `Scored ${scorePct}%. A minimum of ${customPassingPercentage}% is required.`,
-            };
-          })()
+        ? (await httpsCallable(getFunctions(undefined, 'asia-south1'), 'gradePublishedAssessment')({
+            projectId: project.projectId,
+            roleType,
+            answers,
+          })).data as AssessmentResult
         : gradeAssessmentLocally(roleType, answers);
       setResult(graded);
       if (graded.passed) {
@@ -161,7 +146,7 @@ export function ExamModal({ project, roleType, onClose, onAssigned }: ExamModalP
     } finally {
       setSubmitting(false);
     }
-  }, [answers, assignAfterExamPass, customPassingPercentage, customQuestionKey, hasCustomAssessment, project.projectId, pushToast, result, roleType, submitting]);
+  }, [answers, assignAfterExamPass, customPassingPercentage, hasCustomAssessment, project.projectId, pushToast, result, roleType, submitting]);
 
   useEffect(() => {
     if (loading || result || questions.length === 0) return;
@@ -195,7 +180,7 @@ export function ExamModal({ project, roleType, onClose, onAssigned }: ExamModalP
               {roleType} Assessment — {project.title}
             </h2>
             <p className="text-xs text-gd-text-muted mt-0.5">
-              GitHub Pages assessment · Client-side grading · Minimum {customPassingPercentage}% required
+              Assessment · Server-verified grading for published custom tests · Minimum {customPassingPercentage}% required
             </p>
           </div>
           <div className="flex items-center gap-2 shrink-0">
@@ -227,7 +212,7 @@ export function ExamModal({ project, roleType, onClose, onAssigned }: ExamModalP
         <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6">
           {!result && !loading && (
             <div className="rounded-lg border border-gd-border bg-gd-bg px-3 py-2 text-xs text-gd-text-muted">
-              Focus mode: fullscreen and common inspection shortcuts are discouraged. This static assessment is not tamper-proof; answers can be inspected in the browser.
+              Focus mode: fullscreen and common inspection shortcuts are discouraged. The assessment runs in a browser. Published custom assessments are graded by the trusted backend.
               {!isFullscreen && <button type="button" onClick={() => void enterFullscreen()} className="ml-2 underline text-gd-text">Enter fullscreen</button>}
             </div>
           )}
