@@ -94,6 +94,18 @@ export function ProjectHeadWorkflow({ projects, user, isAdmin }: {
     if (!project || !isAdmin) return;
     setBusyId(application.applicationId);
     try {
+      // Enforce one active Project Head project per candidate before changing ownership.
+      const otherHeadProjects = await getDocs(query(
+        collection(db, 'projects'),
+        where('headUserId', '==', application.applicantId),
+      ));
+      const conflictingProject = otherHeadProjects.docs
+        .map((item) => item.data() as Project)
+        .find((item) => item.projectId !== project.projectId && item.status !== 'COMPLETED');
+      if (conflictingProject) {
+        setNotice(`This candidate already leads "${conflictingProject.title}". Reassign or revoke that appointment first.`);
+        return;
+      }
       await updateDoc(doc(db, 'projects', project.projectId), {
         headUserId: application.applicantId,
         headEmail: application.applicantEmail.toLowerCase(),
@@ -147,6 +159,16 @@ export function ProjectHeadWorkflow({ projects, user, isAdmin }: {
               <span className="text-xs font-mono text-gd-text-muted">{application.status}</span>
             </div>
             {application.message && <p className="text-xs text-gd-text-secondary">{application.message}</p>}
+            <div className="flex flex-wrap items-center gap-3 text-xs">
+              {typeof application.scorePct === 'number' && (
+                <span className="rounded-lg border border-gd-border px-3 py-2 text-white">
+                  Assessment score: <strong>{application.scorePct}%</strong>
+                </span>
+              )}
+              <span className="text-gd-text-muted">
+                {application.source === 'ASSESSMENT' ? 'Assessment submission' : 'Manual application'}
+              </span>
+            </div>
             <div className="flex flex-wrap gap-2">
               {application.status === 'PENDING' && <>
                 <button type="button" disabled={busyId.length > 0} onClick={() => void changeStatus(application, 'OFFERED')} className="inline-flex items-center gap-1 rounded-full bg-white px-3 py-2 text-xs font-semibold text-black"><Check className="h-3 w-3" />Send offer</button>
