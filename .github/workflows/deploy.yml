@@ -32,6 +32,11 @@ jobs:
       - name: Install locked dependencies
         run: bun install --frozen-lockfile
 
+      - name: Build Firebase Cloud Functions
+        run: |
+          npm install --prefix functions
+          npm run build --prefix functions
+
       - name: Build Vite production site
         run: bun run build
         env:
